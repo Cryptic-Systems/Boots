@@ -1,0 +1,5 @@
+# Changes to safety-critical code require review from the owner.
+# TODO: replace with your GitHub username or team.
+/SAFETY.md        @YOUR-GITHUB-USERNAME
+/src/safety/      @YOUR-GITHUB-USERNAME
+/CMakeLists.txt   @YOUR-GITHUB-USERNAME
