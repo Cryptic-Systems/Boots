@@ -75,6 +75,12 @@ struct EventView {
   EventStatus status{EventStatus::active};
 };
 
+struct EventCounts {
+  std::size_t active{0};
+  std::size_t acknowledged{0};
+  std::size_t expired{0};
+};
+
 class LocalEventLedger {
  public:
   static constexpr std::size_t kCapacity = 32;
@@ -148,6 +154,22 @@ class LocalEventLedger {
     std::size_t count = 0;
     for (const auto& slot : slots_) if (slot.used) ++count;
     return count;
+  }
+
+  EventCounts counts(std::uint64_t now_ms) const noexcept {
+    EventCounts out{};
+    for (const auto& slot : slots_) {
+      if (!slot.used) continue;
+      if (slot.view.status == EventStatus::expired ||
+          now_ms >= slot.view.event.expires_at_ms) {
+        ++out.expired;
+      } else if (slot.view.status == EventStatus::acknowledged) {
+        ++out.acknowledged;
+      } else {
+        ++out.active;
+      }
+    }
+    return out;
   }
 
  private:
