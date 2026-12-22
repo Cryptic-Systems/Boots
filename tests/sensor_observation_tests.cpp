@@ -34,7 +34,7 @@ int main() {
   SensorObservation temp{}; temp.sensor_id=4; temp.sequence_number=1; temp.monotonic_timestamp_ms=1100;
   temp.kind=ObservationKind::ambient_temperature; temp.unit=MeasurementUnit::degrees_celsius; temp.value=28.5f; temp.confidence=0.8f;
   assert(e.ingest(temp,1200,500)==IngestResult::accepted);
-  s=e.snapshot(2000,500); assert(s.fresh_channel_count==0 && s.stale_channel_count==3);
+  s=e.snapshot(62000,500); assert(s.fresh_channel_count==0 && s.stale_channel_count==3);
 
   SensorObservation magnetic{}; magnetic.sensor_id=6; magnetic.sequence_number=1; magnetic.monotonic_timestamp_ms=1100;
   magnetic.kind=ObservationKind::magnetic_field; magnetic.unit=MeasurementUnit::microtesla;
@@ -58,6 +58,9 @@ int main() {
   assert(e.ingest(near,1200,500)==IngestResult::accepted);
   s=e.snapshot(1200,500);
   assert(s.channels[6].present && s.channels[7].present && s.channels[8].present && s.channels[9].present);
+  const auto stable_event_channels = e.snapshot(10000,500);
+  assert(stable_event_channels.channels[8].fresh && stable_event_channels.channels[9].fresh);
+  assert(!stable_event_channels.channels[0].fresh && !stable_event_channels.channels[5].fresh);
   magnetic.value=2001.0f; assert(!has_valid_structure(magnetic));
   pressure.value=99.0f; assert(!has_valid_structure(pressure));
   light.value=-1.0f; assert(!has_valid_structure(light));
