@@ -11,6 +11,8 @@ namespace {
 boots::sensors::LocalStateEstimator g_sensors;
 boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
+std::uint64_t g_accelerometer_sequence = 0;
+std::uint64_t g_gyroscope_sequence = 0;
 std::uint64_t g_event_sequence = 0;
 std::uint64_t g_last_timestamp = 0;
 std::uint64_t g_active_event_id = 0;
@@ -98,4 +100,33 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass
     return to_java(env, "Event acknowledged locally.");
   }
   return to_java(env, "Event could not be acknowledged (possibly expired).");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jclass,
+                                                                 jint sensor_kind, jfloat value,
+                                                                 jlong supplied_now) {
+  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  boots::sensors::SensorObservation observation{};
+  observation.monotonic_timestamp_ms = now;
+  observation.quality = boots::sensors::ObservationQuality::valid;
+  observation.confidence = 1.0f;
+  if (sensor_kind == 1) {
+    observation.sensor_id = 10;
+    observation.sequence_number = ++g_accelerometer_sequence;
+    observation.kind = boots::sensors::ObservationKind::motion_intensity;
+    observation.unit = boots::sensors::MeasurementUnit::normalized_ratio;
+  } else if (sensor_kind == 2) {
+    observation.sensor_id = 11;
+    observation.sequence_number = ++g_gyroscope_sequence;
+    observation.kind = boots::sensors::ObservationKind::angular_velocity;
+    observation.unit = boots::sensors::MeasurementUnit::radians_per_second;
+  } else {
+    return to_java(env, "Unsupported physical sensor kind.");
+  }
+  observation.value = value;
+  const auto result = g_sensors.ingest(observation, now, 5000);
+  return to_java(env, result == boots::sensors::IngestResult::accepted
+      ? "Physical sensor observation accepted."
+      : "Physical sensor observation rejected.");
 }
