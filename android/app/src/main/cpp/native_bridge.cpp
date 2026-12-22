@@ -1,0 +1,101 @@
+#include <jni.h>
+
+#include "events/local_event.h"
+#include "guardian/supervisor.h"
+#include "sensors/observation.h"
+
+#include <cstdint>
+#include <string>
+
+namespace {
+boots::sensors::LocalStateEstimator g_sensors;
+boots::events::LocalEventLedger g_events;
+std::uint64_t g_motion_sequence = 0;
+std::uint64_t g_event_sequence = 0;
+std::uint64_t g_last_timestamp = 0;
+std::uint64_t g_active_event_id = 0;
+
+std::uint64_t monotonic(std::uint64_t supplied) {
+  if (supplied <= g_last_timestamp) supplied = g_last_timestamp + 1;
+  g_last_timestamp = supplied;
+  return supplied;
+}
+
+jstring to_java(JNIEnv* env, const std::string& value) {
+  return env->NewStringUTF(value.c_str());
+}
+
+std::string state_name(boots::guardian::OperatingState state) {
+  using boots::guardian::OperatingState;
+  switch (state) {
+    case OperatingState::initializing: return "INITIALIZING";
+    case OperatingState::local_ready: return "LOCAL READY";
+    case OperatingState::degraded: return "DEGRADED";
+    case OperatingState::attention_required: return "ATTENTION REQUIRED";
+  }
+  return "UNKNOWN";
+}
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  const auto sensor_snapshot = g_sensors.snapshot(now, 5000);
+  const auto status = boots::guardian::evaluate(sensor_snapshot, g_events, now);
+  const auto text = std::string("LOCAL GUARDIAN: ") + state_name(status.state) +
+      "\nFresh sensor channels: " + std::to_string(status.fresh_sensor_channels) +
+      "\nStale sensor channels: " + std::to_string(status.stale_sensor_channels) +
+      "\nActive advisory events: " + std::to_string(status.active_events) +
+      "\nAcknowledged events: " + std::to_string(status.acknowledged_events) +
+      "\nNetwork required: NO";
+  return to_java(env, text);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeSubmitMotion(JNIEnv* env, jclass, jfloat value, jlong supplied_now) {
+  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  boots::sensors::SensorObservation observation{};
+  observation.sensor_id = 1;
+  observation.sequence_number = ++g_motion_sequence;
+  observation.monotonic_timestamp_ms = now;
+  observation.kind = boots::sensors::ObservationKind::motion_intensity;
+  observation.unit = boots::sensors::MeasurementUnit::normalized_ratio;
+  observation.quality = boots::sensors::ObservationQuality::valid;
+  observation.value = value;
+  observation.confidence = 1.0f;
+  const auto result = g_sensors.ingest(observation, now, 5000);
+  return to_java(env, result == boots::sensors::IngestResult::accepted
+      ? "Synthetic motion observation accepted."
+      : "Observation rejected; inspect status and retry.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  boots::events::LocalEvent event{};
+  event.event_id = ++g_event_sequence;
+  event.kind = boots::events::EventKind::assistance_requested;
+  event.severity = boots::events::EventSeverity::advisory;
+  event.origin = boots::events::EventOrigin::wearer_action;
+  event.created_at_ms = now;
+  event.expires_at_ms = now + 60000;
+  event.confidence = 1.0f;
+  const auto result = g_events.publish(event, now);
+  if (result == boots::events::PublishResult::accepted) {
+    g_active_event_id = event.event_id;
+    return to_java(env, "Local assistance-request event created (simulation only).");
+  }
+  return to_java(env, "Could not create event; ledger may be full.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  if (g_active_event_id == 0) return to_java(env, "There is no event to acknowledge.");
+  const auto result = g_events.acknowledge(g_active_event_id, now);
+  if (result == boots::events::AcknowledgeResult::acknowledged) {
+    g_active_event_id = 0;
+    return to_java(env, "Event acknowledged locally.");
+  }
+  return to_java(env, "Event could not be acknowledged (possibly expired).");
+}
