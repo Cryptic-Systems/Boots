@@ -1,26 +1,20 @@
 # Boots Field Test Android app
 
-This is the first installable test surface for the Boots C++ local sensor/event core.
-It is a prototype simulator, not a protective product.
+This installable prototype exercises the Boots C++ local sensor/event core.
 
 ## What can be tested
 
-- Submit a synthetic motion observation to the same C++ sensor estimator used by host tests.
-- Create a local wearer-action assistance-request event.
-- Acknowledge the latest event.
-- Observe the local supervisor status and event counts.
+- Read real Android accelerometer and gyroscope observations when those sensors exist.
+- Inspect sensor availability and live acceleration/angular-velocity magnitudes.
+- Observe fresh/stale sensor channels in the local guardian supervisor.
+- Submit a synthetic motion observation, create a local wearer-action assistance request and acknowledge it.
 
-The app uses Android's monotonic elapsed-realtime clock. It requests no permissions and
-does not access physical sensors, microphones, radios, location, medical data or networks.
-All displayed observations are synthetic. It does not provide emergency response or
-certified protection.
+Sensor callbacks are consumed on the Android main thread, the same single-owner thread used by the app's button actions. Sampling uses Android's normal rate and is stopped when the activity is paused. The app requests no permissions. It does not access microphones, radios, location, medical data or networks.
+
+This is a software integration test, not a calibrated wearable, protective product or emergency system. It does not infer falls, threats, injury or medical status.
 
 ## Build and download
 
-GitHub Actions builds a debug APK for this branch and uploads it as the
-`boots-field-test-apk` artifact. Open the repository's Actions tab, select
-`Boots Android Field Test`, open the latest successful run for this branch, and
-download the artifact. Unzip it and install `app-debug.apk` on an Android device
-(allow installation from the browser/file manager if Android prompts).
+GitHub Actions builds a debug APK for this branch and uploads it as the `boots-field-test-apk` artifact. Open the repository's Actions tab, select `Boots Android Field Test`, open the latest successful run for this branch, and download the artifact. Unzip it and install `app-debug.apk` on an Android device.
 
 The APK is a test build, not a signed production release.
