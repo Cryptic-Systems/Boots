@@ -205,7 +205,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             case Sensor.TYPE_LIGHT: value = event.values[0]; kind = 5; break;
             case Sensor.TYPE_PROXIMITY: value = event.values[0]; kind = 6; break;
             case Sensor.TYPE_AMBIENT_TEMPERATURE: value = event.values[0]; kind = 7; break;
-            default: return; // Relative humidity remains capability-discovered until its observation contract is added.
+            case Sensor.TYPE_RELATIVE_HUMIDITY: value = event.values[0]; kind = 8; break;
+            default: return;
         }
         long timestampMs = event.timestamp / 1_000_000L;
         String result = nativeSubmitPhysical(kind, value, timestampMs);
