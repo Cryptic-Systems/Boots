@@ -15,14 +15,7 @@ std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
 std::uint64_t g_other_sequences[6]{};
 std::uint64_t g_event_sequence = 0;
-std::uint64_t g_last_timestamp = 0;
 std::uint64_t g_active_event_id = 0;
-
-std::uint64_t monotonic(std::uint64_t supplied) {
-  if (supplied <= g_last_timestamp) supplied = g_last_timestamp + 1;
-  g_last_timestamp = supplied;
-  return supplied;
-}
 
 jstring to_java(JNIEnv* env, const std::string& value) {
   return env->NewStringUTF(value.c_str());
@@ -42,7 +35,7 @@ std::string state_name(boots::guardian::OperatingState state) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlong supplied_now) {
-  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  const auto now = static_cast<std::uint64_t>(supplied_now);
   const auto sensor_snapshot = g_sensors.snapshot(now, 5000);
   const auto status = boots::guardian::evaluate(sensor_snapshot, g_events, now);
   const auto text = std::string("LOCAL GUARDIAN: ") + state_name(status.state) +
@@ -56,7 +49,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeSubmitMotion(JNIEnv* env, jclass, jfloat value, jlong supplied_now) {
-  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  const auto now = static_cast<std::uint64_t>(supplied_now);
   boots::sensors::SensorObservation observation{};
   observation.sensor_id = 1;
   observation.sequence_number = ++g_motion_sequence;
@@ -74,7 +67,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitMotion(JNIEnv* env, jclas
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, jclass, jlong supplied_now) {
-  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  const auto now = static_cast<std::uint64_t>(supplied_now);
   boots::events::LocalEvent event{};
   event.event_id = ++g_event_sequence;
   event.kind = boots::events::EventKind::assistance_requested;
@@ -93,7 +86,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, 
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass, jlong supplied_now) {
-  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+  const auto now = static_cast<std::uint64_t>(supplied_now);
   if (g_active_event_id == 0) return to_java(env, "There is no event to acknowledge.");
   const auto result = g_events.acknowledge(g_active_event_id, now);
   if (result == boots::events::AcknowledgeResult::acknowledged) {
@@ -106,10 +99,11 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jclass,
                                                                  jint sensor_kind, jfloat value,
-                                                                 jlong supplied_now) {
-  const auto now = monotonic(static_cast<std::uint64_t>(supplied_now));
+                                                                 jlong event_timestamp_ms,
+                                                                 jlong supplied_now_ms) {
+  const auto now = static_cast<std::uint64_t>(supplied_now_ms);
   boots::sensors::SensorObservation observation{};
-  observation.monotonic_timestamp_ms = now;
+  observation.monotonic_timestamp_ms = static_cast<std::uint64_t>(event_timestamp_ms);
   observation.quality = boots::sensors::ObservationQuality::valid;
   observation.confidence = 1.0f;
   switch (sensor_kind) {
@@ -147,8 +141,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
       observation.unit=boots::sensors::MeasurementUnit::percent; break;
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
-  observation.value = value;
-  const auto result = g_sensors.ingest(observation, now, 5000);
+  const auto result = g_sensors.ingest(observation, now, 60000);
   return to_java(env, result == boots::sensors::IngestResult::accepted
       ? "Physical sensor observation accepted."
       : "Physical sensor observation rejected.");
