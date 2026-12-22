@@ -36,14 +36,13 @@ inline GuardianStatus evaluate(const sensors::LocalStateSnapshot& sensors,
   out.stale_sensor_channels = sensors.stale_channel_count;
   out.sensor_data_available = sensors.fresh_channel_count > 0;
 
-  // Ledger records are already lifecycle-managed by the owner. Count only
-  // records retained in the ledger; expired records are ignored here.
-  // The ledger exposes lookup by ID, so count via a bounded ID range is not
-  // appropriate. Its status summary is provided by a dedicated accessor.
-  (void)events;
-  (void)now_ms;
+  const auto event_counts = events.counts(now_ms);
+  out.active_events = event_counts.active;
+  out.acknowledged_events = event_counts.acknowledged;
 
-  if (out.fresh_sensor_channels == 0 && out.stale_sensor_channels == 0) {
+  if (event_counts.active > 0) {
+    out.state = OperatingState::attention_required;
+  } else if (out.fresh_sensor_channels == 0 && out.stale_sensor_channels == 0) {
     out.state = OperatingState::initializing;
   } else if (out.stale_sensor_channels > 0) {
     out.state = OperatingState::degraded;
