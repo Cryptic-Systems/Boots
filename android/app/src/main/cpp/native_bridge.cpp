@@ -13,7 +13,7 @@ boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
-std::uint64_t g_other_sequences[5]{};
+std::uint64_t g_other_sequences[6]{};
 std::uint64_t g_event_sequence = 0;
 std::uint64_t g_last_timestamp = 0;
 std::uint64_t g_active_event_id = 0;
@@ -141,6 +141,10 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
       observation.sensor_id=16; observation.sequence_number=++g_other_sequences[4];
       observation.kind=boots::sensors::ObservationKind::ambient_temperature;
       observation.unit=boots::sensors::MeasurementUnit::degrees_celsius; break;
+    case 8:
+      observation.sensor_id=17; observation.sequence_number=++g_other_sequences[5];
+      observation.kind=boots::sensors::ObservationKind::ambient_humidity;
+      observation.unit=boots::sensors::MeasurementUnit::percent; break;
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
   observation.value = value;
