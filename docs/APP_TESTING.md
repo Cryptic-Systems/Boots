@@ -12,7 +12,7 @@ No local development environment is required.
 
 The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
-## Physical sensor checks (0.4.0)
+## Physical sensor checks (0.4.1)
 
 The app discovers supported Android sensors. Missing sensors are optional and do not block operation.
 
