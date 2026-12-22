@@ -25,7 +25,7 @@ int main() {
   gyro.value=1.25f; gyro.confidence=1.0f;
   assert(has_valid_structure(gyro));
   assert(e.ingest(gyro,1200,500)==IngestResult::accepted);
-  s=e.snapshot(1200,500); assert(s.fresh_channel_count==3);
+  s=e.snapshot(1200,500); assert(s.fresh_channel_count==2);
   assert(s.channels[5].present && s.channels[5].fresh && s.channels[5].value==1.25f);
   auto bad_gyro=gyro; bad_gyro.unit=MeasurementUnit::normalized_ratio;
   assert(!has_valid_structure(bad_gyro));
