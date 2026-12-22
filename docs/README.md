@@ -7,3 +7,4 @@
 - [Development guide](DEVELOPMENT.md)
 - [Psychic research status and integration gates](PSYCHIC_RESEARCH_STATUS.md)
 - [Technology stack decision](TECHNOLOGY_STACK.md)
+- [Military and field-device research](DEVICE_RESEARCH.md)
