@@ -1,0 +1,145 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace boots::events {
+
+// Events are advisory records, not diagnoses, commands, or proof of danger.
+// Producers must be explicit about why an event exists and what evidence it uses.
+enum class EventKind : std::uint8_t {
+  sensor_degraded = 1,
+  observation_missing = 2,
+  environmental_condition = 3,
+  assistance_requested = 4,
+  system_health = 5
+};
+enum class EventSeverity : std::uint8_t { informational = 1, advisory = 2, urgent = 3 };
+enum class EventOrigin : std::uint8_t { local_sensor = 1, wearer_action = 2, system_health = 3 };
+enum class EventStatus : std::uint8_t { active = 1, acknowledged = 2, expired = 3 };
+
+struct LocalEvent {
+  std::uint32_t schema_version{1};
+  std::uint64_t event_id{0};
+  EventKind kind{EventKind::system_health};
+  EventSeverity severity{EventSeverity::informational};
+  EventOrigin origin{EventOrigin::system_health};
+  std::uint32_t source_sensor_id{0}; // zero when not tied to a physical sensor
+  std::uint64_t source_sequence_number{0};
+  std::uint64_t created_at_ms{0};
+  std::uint64_t expires_at_ms{0};
+  float confidence{0.0f};
+};
+
+inline bool has_valid_structure(const LocalEvent& e) noexcept {
+  if (e.schema_version != 1 || e.event_id == 0 || e.created_at_ms == 0 ||
+      e.expires_at_ms <= e.created_at_ms) return false;
+  if (!(e.confidence >= 0.0f && e.confidence <= 1.0f)) return false;
+  switch (e.kind) {
+    case EventKind::sensor_degraded:
+    case EventKind::observation_missing:
+    case EventKind::environmental_condition:
+    case EventKind::assistance_requested:
+    case EventKind::system_health: break;
+    default: return false;
+  }
+  switch (e.severity) {
+    case EventSeverity::informational:
+    case EventSeverity::advisory:
+    case EventSeverity::urgent: break;
+    default: return false;
+  }
+  switch (e.origin) {
+    case EventOrigin::local_sensor:
+    case EventOrigin::wearer_action:
+    case EventOrigin::system_health: break;
+    default: return false;
+  }
+  if (e.origin == EventOrigin::local_sensor && e.source_sensor_id == 0) return false;
+  if (e.origin != EventOrigin::local_sensor &&
+      (e.source_sensor_id != 0 || e.source_sequence_number != 0)) return false;
+  return true;
+}
+
+enum class PublishResult : std::uint8_t {
+  accepted = 0, invalid_structure, future_created, already_expired,
+  duplicate_id, capacity_exceeded
+};
+enum class AcknowledgeResult : std::uint8_t {
+  acknowledged = 0, not_found, already_acknowledged, expired
+};
+
+struct EventView {
+  LocalEvent event{};
+  EventStatus status{EventStatus::active};
+};
+
+class LocalEventLedger {
+ public:
+  static constexpr std::size_t kCapacity = 32;
+
+  PublishResult publish(const LocalEvent& event, std::uint64_t now_ms) noexcept {
+    if (!has_valid_structure(event)) return PublishResult::invalid_structure;
+    if (event.created_at_ms > now_ms) return PublishResult::future_created;
+    if (event.expires_at_ms <= now_ms) return PublishResult::already_expired;
+    for (const auto& slot : slots_) {
+      if (slot.used && slot.view.event.event_id == event.event_id)
+        return PublishResult::duplicate_id;
+    }
+    for (auto& slot : slots_) {
+      if (!slot.used) {
+        slot.used = true;
+        slot.view = EventView{event, EventStatus::active};
+        return PublishResult::accepted;
+      }
+    }
+    return PublishResult::capacity_exceeded;
+  }
+
+  AcknowledgeResult acknowledge(std::uint64_t event_id, std::uint64_t now_ms) noexcept {
+    for (auto& slot : slots_) {
+      if (!slot.used || slot.view.event.event_id != event_id) continue;
+      if (now_ms >= slot.view.event.expires_at_ms) {
+        slot.view.status = EventStatus::expired;
+        return AcknowledgeResult::expired;
+      }
+      if (slot.view.status == EventStatus::expired) return AcknowledgeResult::expired;
+      if (slot.view.status == EventStatus::acknowledged)
+        return AcknowledgeResult::already_acknowledged;
+      slot.view.status = EventStatus::acknowledged;
+      return AcknowledgeResult::acknowledged;
+    }
+    return AcknowledgeResult::not_found;
+  }
+
+  void expire(std::uint64_t now_ms) noexcept {
+    for (auto& slot : slots_) {
+      if (slot.used && now_ms >= slot.view.event.expires_at_ms)
+        slot.view.status = EventStatus::expired;
+    }
+  }
+
+  bool find(std::uint64_t event_id, std::uint64_t now_ms, EventView& out) noexcept {
+    expire(now_ms);
+    for (const auto& slot : slots_) {
+      if (slot.used && slot.view.event.event_id == event_id) {
+        out = slot.view;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  std::size_t size() const noexcept {
+    std::size_t count = 0;
+    for (const auto& slot : slots_) if (slot.used) ++count;
+    return count;
+  }
+
+ private:
+  struct Slot { bool used{false}; EventView view{}; };
+  std::array<Slot, kCapacity> slots_{};
+};
+
+}  // namespace boots::events
