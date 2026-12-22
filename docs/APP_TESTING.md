@@ -12,28 +12,37 @@ No local development environment is required.
 
 The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
-## Physical sensor checks
+## Physical sensor checks (0.4.0)
 
-Version 0.3.0 discovers and samples supported Android sensors when present:
-- Accelerometer — normalized acceleration magnitude.
-- Gyroscope — angular-velocity magnitude in radians/second.
-- Magnetometer — magnetic-field magnitude in microtesla.
-- Barometer — ambient pressure in hectopascals.
-- Ambient light — illuminance in lux.
-- Proximity — proximity distance in centimetres (some devices report only near/far).
-- Ambient temperature — degrees Celsius.
-- Relative humidity — percent.
+The app discovers supported Android sensors. Missing sensors are optional and do not block operation.
 
-The app lists detected sensors by hardware-reported name. Unsupported sensors are omitted from the list and do not block operation. Not all Android devices expose every sensor; a proximity sensor may report a binary near/far value, and not every device has a true ambient temperature or humidity sensor. Values are raw device observations, not calibrated body or environmental measurements.
+- **Accelerometer:** the primary movement value is now gravity-compensated linear acceleration in m/s². The raw total magnitude is also shown for comparison. A stationary phone should settle near zero movement; picking it up or shaking it should create visible peaks. A slow tilt may produce only a brief response because tilt alone is orientation, not translation.
+- **Gyroscope:** angular-velocity magnitude in rad/s, if present.
+- **Magnetometer:** magnetic-field magnitude in µT, if present.
+- **Barometer:** pressure in hPa, if present.
+- **Ambient light:** illuminance in lux, if present. The sensor is a separate component and may not sit directly behind the front camera lens.
+- **Proximity:** explicit NEAR/FAR label plus distance and sensor maximum range. Some phones expose a binary near/far sensor rather than a precise distance.
+- **Ambient temperature / relative humidity:** raw readings only, if present.
 
-1. Open the app and note which sensors are detected.
-2. Gently tilt and rotate the phone; acceleration, gyro and magnetometer readings should update if those sensors exist.
-3. Cover/uncover the proximity sensor and change room lighting to observe corresponding readings if supported.
-4. Observe pressure/temperature/humidity values only when those sensors are physically present.
-5. Put the app in the background, wait longer than the five-second freshness window, then return. Sampling should resume while visible.
-6. On your current phone, the accelerometer remains sufficient for continued testing; missing gyroscope or environmental sensors are not failures.
+### Proximity test
 
-Sampling uses Android's normal rate only while the activity is visible. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information. External sensor adapters are represented by the platform-neutral capability registry; external hardware drivers and transport integration remain future work.
+1. Keep the app open and watch the **Live readings** section.
+2. Slowly move a finger across the top edge of the phone, especially around the earpiece/top bezel. Do not assume the proximity sensor is behind the camera.
+3. Watch for the label to change between **FAR** and **NEAR**. Remove your finger and check that it returns to FAR.
+4. If it never changes, note the sensor name, reported maximum range, and displayed value. Some devices place the sensor under the display or use a different aperture.
+
+### Motion test
+
+1. Put the phone on a stable table for 10 seconds. Movement should settle close to 0 m/s², with small residual noise possible.
+2. Pick it up, translate it briskly, and set it down. The movement value should show clear peaks.
+3. Slowly tilt the phone while keeping its position nearly fixed. The gravity-compensated movement value may respond briefly, then settle. The raw total should remain around 9.8 m/s².
+4. Do not interpret these readings as calibrated body-motion or fall detection.
+
+### Fresh-channel behavior
+
+Accelerometer and gyroscope channels use a short freshness window. Light, proximity, barometer, temperature and humidity are often Android on-change sensors: they may send no new event while their value is stable. Those channels now retain freshness longer instead of disappearing after five seconds. A missing or unsupported sensor remains optional.
+
+Sampling runs at Android's normal rate while the activity is visible. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
 
 ## Existing software-state checks
 
@@ -41,10 +50,10 @@ Sampling uses Android's normal rate only while the activity is visible. No new p
 - **Simulate motion observation** remains available and should show a fresh synthetic channel.
 - **Create assistance request** should show `ATTENTION REQUIRED` and one active advisory event.
 - **Acknowledge latest event** should clear the active event count.
-- Wait for all sensor freshness to expire and refresh. The status should become `DEGRADED`, not claim that the wearer is unsafe.
+- Wait for motion sensors to stop updating and refresh. The status may become `DEGRADED`; stable on-change environmental readings should not expire after only five seconds.
 
 No network or squad sharing is implemented. The app does not detect falls, threats, injuries or medical conditions; it is not a protective device, medical monitor, emergency service or field-ready system.
 
 ## Send test feedback
 
-Report the phone model and Android version, detected sensor list, observed values/status, exact test sequence and any error text. Do not send personal or sensitive information.
+Report the phone model and Android version, detected sensor list, stationary and moving accelerometer values, proximity FAR/NEAR behavior, fresh/stale channel counts, exact test sequence and any error text. Do not send personal or sensitive information.
