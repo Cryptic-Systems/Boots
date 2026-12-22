@@ -48,4 +48,8 @@ if(BUILD_TESTING)
     add_executable(boots_sensor_observation_tests tests/sensor_observation_tests.cpp)
     target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
+
+    add_executable(boots_local_event_tests tests/local_event_tests.cpp)
+    target_link_libraries(boots_local_event_tests PRIVATE boots_core)
+    add_test(NAME boots_local_event_tests COMMAND boots_local_event_tests)
 endif()
