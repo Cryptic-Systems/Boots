@@ -13,6 +13,7 @@ boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
+std::uint64_t g_other_sequences[5]{};
 std::uint64_t g_event_sequence = 0;
 std::uint64_t g_last_timestamp = 0;
 std::uint64_t g_active_event_id = 0;
@@ -111,18 +112,36 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
   observation.monotonic_timestamp_ms = now;
   observation.quality = boots::sensors::ObservationQuality::valid;
   observation.confidence = 1.0f;
-  if (sensor_kind == 1) {
-    observation.sensor_id = 10;
-    observation.sequence_number = ++g_accelerometer_sequence;
-    observation.kind = boots::sensors::ObservationKind::motion_intensity;
-    observation.unit = boots::sensors::MeasurementUnit::normalized_ratio;
-  } else if (sensor_kind == 2) {
-    observation.sensor_id = 11;
-    observation.sequence_number = ++g_gyroscope_sequence;
-    observation.kind = boots::sensors::ObservationKind::angular_velocity;
-    observation.unit = boots::sensors::MeasurementUnit::radians_per_second;
-  } else {
-    return to_java(env, "Unsupported physical sensor kind.");
+  switch (sensor_kind) {
+    case 1:
+      observation.sensor_id=10; observation.sequence_number=++g_accelerometer_sequence;
+      observation.kind=boots::sensors::ObservationKind::motion_intensity;
+      observation.unit=boots::sensors::MeasurementUnit::normalized_ratio; break;
+    case 2:
+      observation.sensor_id=11; observation.sequence_number=++g_gyroscope_sequence;
+      observation.kind=boots::sensors::ObservationKind::angular_velocity;
+      observation.unit=boots::sensors::MeasurementUnit::radians_per_second; break;
+    case 3:
+      observation.sensor_id=12; observation.sequence_number=++g_other_sequences[0];
+      observation.kind=boots::sensors::ObservationKind::magnetic_field;
+      observation.unit=boots::sensors::MeasurementUnit::microtesla; break;
+    case 4:
+      observation.sensor_id=13; observation.sequence_number=++g_other_sequences[1];
+      observation.kind=boots::sensors::ObservationKind::barometric_pressure;
+      observation.unit=boots::sensors::MeasurementUnit::hectopascal; break;
+    case 5:
+      observation.sensor_id=14; observation.sequence_number=++g_other_sequences[2];
+      observation.kind=boots::sensors::ObservationKind::ambient_illuminance;
+      observation.unit=boots::sensors::MeasurementUnit::lux; break;
+    case 6:
+      observation.sensor_id=15; observation.sequence_number=++g_other_sequences[3];
+      observation.kind=boots::sensors::ObservationKind::proximity;
+      observation.unit=boots::sensors::MeasurementUnit::centimeters; break;
+    case 7:
+      observation.sensor_id=16; observation.sequence_number=++g_other_sequences[4];
+      observation.kind=boots::sensors::ObservationKind::ambient_temperature;
+      observation.unit=boots::sensors::MeasurementUnit::degrees_celsius; break;
+    default: return to_java(env, "Unsupported physical sensor kind.");
   }
   observation.value = value;
   const auto result = g_sensors.ingest(observation, now, 5000);
