@@ -17,13 +17,11 @@ target_include_directories(boots_core INTERFACE
 
 if(BOOTS_FETCH_PSYCHIC)
     include(FetchContent)
-
     # Immutable commit pin inspected on 2026-12-22. Update only after review.
     set(DSP_BUILD_SHARED OFF CACHE BOOL "" FORCE)
     set(DSP_BUILD_STATIC ON CACHE BOOL "" FORCE)
     set(DSP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(DSP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-
     FetchContent_Declare(
         psychic
         GIT_REPOSITORY https://github.com/Cryptic-Systems/Psychic.git
@@ -31,7 +29,6 @@ if(BOOTS_FETCH_PSYCHIC)
         GIT_SHALLOW    FALSE
     )
     FetchContent_MakeAvailable(psychic)
-
     if(TARGET dsp_engine_static)
         target_link_libraries(boots_core INTERFACE dsp_engine_static)
     else()
@@ -47,4 +44,8 @@ if(BUILD_TESTING)
     add_executable(boots_squad_types_tests tests/squad_types_tests.cpp)
     target_link_libraries(boots_squad_types_tests PRIVATE boots_core)
     add_test(NAME boots_squad_types_tests COMMAND boots_squad_types_tests)
+
+    add_executable(boots_sensor_observation_tests tests/sensor_observation_tests.cpp)
+    target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
+    add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
 endif()
