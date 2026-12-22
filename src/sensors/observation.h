@@ -72,7 +72,7 @@ class LocalStateEstimator {
       auto& v=out.channels[i]; if(v.present && v.timestamp_ms>=o.monotonic_timestamp_ms) continue;
       v.present=true; v.sensor_id=o.sensor_id; v.sequence_number=o.sequence_number; v.timestamp_ms=o.monotonic_timestamp_ms;
       v.age_ms=now_ms>=o.monotonic_timestamp_ms?now_ms-o.monotonic_timestamp_ms:0;
-      v.fresh=now_ms>=o.monotonic_timestamp_ms && v.age_ms<=max_age_ms;
+      const auto freshness_window_ms = freshness_window_for(o.kind, max_age_ms);\n      v.fresh=now_ms>=o.monotonic_timestamp_ms && v.age_ms<=freshness_window_ms;
       v.quality=o.quality; v.value=o.value; v.confidence=o.confidence;
     }
     for(const auto& v:out.channels) if(v.present) { if(v.fresh) ++out.fresh_channel_count; else ++out.stale_channel_count; }
