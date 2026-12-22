@@ -57,4 +57,8 @@ if(BUILD_TESTING)
     target_link_libraries(boots_desktop_simulator PRIVATE boots_core)
     add_test(NAME boots_desktop_simulator_smoke COMMAND boots_desktop_simulator)
     add_test(NAME boots_desktop_simulator_ack COMMAND boots_desktop_simulator --ack)
+
+    add_executable(boots_guardian_supervisor_tests tests/guardian_supervisor_tests.cpp)
+    target_link_libraries(boots_guardian_supervisor_tests PRIVATE boots_core)
+    add_test(NAME boots_guardian_supervisor_tests COMMAND boots_guardian_supervisor_tests)
 endif()
