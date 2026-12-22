@@ -87,14 +87,27 @@ class LocalEventLedger {
       if (slot.used && slot.view.event.event_id == event.event_id)
         return PublishResult::duplicate_id;
     }
+    Slot* destination = nullptr;
+    Slot* oldest_expired = nullptr;
     for (auto& slot : slots_) {
       if (!slot.used) {
-        slot.used = true;
-        slot.view = EventView{event, EventStatus::active};
-        return PublishResult::accepted;
+        destination = &slot;
+        break;
+      }
+      if (slot.view.status == EventStatus::expired &&
+          (oldest_expired == nullptr ||
+           slot.view.event.expires_at_ms < oldest_expired->view.event.expires_at_ms)) {
+        oldest_expired = &slot;
       }
     }
-    return PublishResult::capacity_exceeded;
+    // Preserve active and acknowledged events. Reclaim an expired record only
+    // when the bounded ledger is full; duplicate suppression is therefore
+    // guaranteed for every event still retained in the ledger.
+    if (destination == nullptr) destination = oldest_expired;
+    if (destination == nullptr) return PublishResult::capacity_exceeded;
+    destination->used = true;
+    destination->view = EventView{event, EventStatus::active};
+    return PublishResult::accepted;
   }
 
   AcknowledgeResult acknowledge(std::uint64_t event_id, std::uint64_t now_ms) noexcept {
