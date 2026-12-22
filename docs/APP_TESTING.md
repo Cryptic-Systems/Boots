@@ -10,18 +10,30 @@ No local development environment is required.
 4. Under **Artifacts**, download `boots-field-test-apk`.
 5. Extract the ZIP and install `app-debug.apk` on the Android phone.
 
-The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run; report the failed run so it can be fixed.
+The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
 ## Physical sensor checks
 
-- Open the app and inspect the reported accelerometer and gyroscope availability.
-- Keep the app visible and gently tilt/rotate the phone. The acceleration magnitude and angular-velocity magnitude should update.
-- Check the local guardian status. A phone with both sensors should show two fresh sensor channels while readings are arriving.
-- Put the app in the background, wait longer than the five-second freshness window, then return. Sensor callbacks should have stopped while backgrounded; status should recover as fresh readings resume.
-- On a device without a gyroscope, the app should report it as unavailable and still ingest accelerometer readings.
-- Rotate/tilt slowly and normally. Do not shake, drop, strike, or use the phone in a hazardous environment to test it.
+Version 0.3.0 discovers and samples supported Android sensors when present:
+- Accelerometer — normalized acceleration magnitude.
+- Gyroscope — angular-velocity magnitude in radians/second.
+- Magnetometer — magnetic-field magnitude in microtesla.
+- Barometer — ambient pressure in hectopascals.
+- Ambient light — illuminance in lux.
+- Proximity — proximity distance in centimetres (some devices report only near/far).
+- Ambient temperature — degrees Celsius.
+- Relative humidity — percent.
 
-The accelerometer magnitude is normalized for the existing motion-observation contract; the gyroscope magnitude is stored in radians per second. These are raw device observations, not calibrated body-motion measurements. Sampling uses Android's normal sensor rate only while the activity is visible. The app uses no new permissions and does not read microphone, GPS, radio or medical information.
+The app lists detected sensors by hardware-reported name. Unsupported sensors are omitted from the list and do not block operation. Not all Android devices expose every sensor; a proximity sensor may report a binary near/far value, and not every device has a true ambient temperature or humidity sensor. Values are raw device observations, not calibrated body or environmental measurements.
+
+1. Open the app and note which sensors are detected.
+2. Gently tilt and rotate the phone; acceleration, gyro and magnetometer readings should update if those sensors exist.
+3. Cover/uncover the proximity sensor and change room lighting to observe corresponding readings if supported.
+4. Observe pressure/temperature/humidity values only when those sensors are physically present.
+5. Put the app in the background, wait longer than the five-second freshness window, then return. Sampling should resume while visible.
+6. On your current phone, the accelerometer remains sufficient for continued testing; missing gyroscope or environmental sensors are not failures.
+
+Sampling uses Android's normal rate only while the activity is visible. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information. External sensor adapters are represented by the platform-neutral capability registry; external hardware drivers and transport integration remain future work.
 
 ## Existing software-state checks
 
@@ -35,4 +47,4 @@ No network or squad sharing is implemented. The app does not detect falls, threa
 
 ## Send test feedback
 
-Report the phone model and Android version, whether each sensor is reported available, the observed values/status, the exact test sequence and any error text. Do not send personal or sensitive information.
+Report the phone model and Android version, detected sensor list, observed values/status, exact test sequence and any error text. Do not send personal or sensitive information.
