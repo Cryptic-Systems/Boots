@@ -1,0 +1,7 @@
+/build/
+/cmake-build-*/
+/.vscode/
+/.idea/
+*.wav
+*.flac
+/data/clips/
