@@ -67,5 +67,9 @@ int main() {
   for(std::uint64_t id=1;id<=LocalEventLedger::kCapacity;++id)
     assert(full.publish(make_event(id),1100)==PublishResult::accepted);
   assert(full.publish(make_event(100),1100)==PublishResult::capacity_exceeded);
+  full.expire(5000);
+  assert(full.publish(make_event(100,5100,9000),5200)==PublishResult::accepted);
+  assert(full.size()==LocalEventLedger::kCapacity);
+  assert(full.find(100,5200,view) && view.status==EventStatus::active);
   return 0;
 }
