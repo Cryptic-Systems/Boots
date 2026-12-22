@@ -1,0 +1,31 @@
+name: Boots CI
+
+on:
+  push:
+    branches: [main, "boots-foundation/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-build:
+    name: Host build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up CMake
+        uses: lukka/get-cmake@v3.30.3
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBOOTS_FETCH_PSYCHIC=ON -DBUILD_TESTING=ON
+
+      - name: Build Boots tests and pinned Psychic
+        run: cmake --build build --target boots_safety_tests boots_squad_types_tests --parallel 2
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
