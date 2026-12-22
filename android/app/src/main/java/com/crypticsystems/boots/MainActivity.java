@@ -194,6 +194,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     protected void onPause() {
         if (sensorManager != null) sensorManager.unregisterListener(this);
         listening = false;
+        // Re-establish gravity baseline after backgrounding; the phone may have moved.
+        gravityInitialized = false;
+        lastAccelerometerTimestampNs = 0L;
         super.onPause();
     }
 
