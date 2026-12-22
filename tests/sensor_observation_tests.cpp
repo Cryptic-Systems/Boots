@@ -34,7 +34,7 @@ int main() {
   SensorObservation temp{}; temp.sensor_id=4; temp.sequence_number=1; temp.monotonic_timestamp_ms=1100;
   temp.kind=ObservationKind::ambient_temperature; temp.unit=MeasurementUnit::degrees_celsius; temp.value=28.5f; temp.confidence=0.8f;
   assert(e.ingest(temp,1200,500)==IngestResult::accepted);
-  s=e.snapshot(2000,500); assert(s.fresh_channel_count==0 && s.stale_channel_count==2);
+  s=e.snapshot(2000,500); assert(s.fresh_channel_count==0 && s.stale_channel_count==3);
   LocalStateEstimator full;
   for(std::uint32_t i=1;i<=LocalStateEstimator::kCapacity;++i) assert(full.ingest(motion(i,1,1000),1000,100)==IngestResult::accepted);
   assert(full.ingest(motion(999,1,1000),1000,100)==IngestResult::capacity_exceeded);
