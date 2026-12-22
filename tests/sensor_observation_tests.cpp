@@ -20,6 +20,17 @@ int main() {
   auto bad=motion(2,1,1100,std::numeric_limits<float>::quiet_NaN());
   assert(!has_valid_structure(bad) && e.ingest(bad,1200,500)==IngestResult::invalid_structure);
   auto wrong=motion(3,1,1100); wrong.unit=MeasurementUnit::percent; assert(!has_valid_structure(wrong));
+  SensorObservation gyro{}; gyro.sensor_id=5; gyro.sequence_number=1; gyro.monotonic_timestamp_ms=1100;
+  gyro.kind=ObservationKind::angular_velocity; gyro.unit=MeasurementUnit::radians_per_second;
+  gyro.value=1.25f; gyro.confidence=1.0f;
+  assert(has_valid_structure(gyro));
+  assert(e.ingest(gyro,1200,500)==IngestResult::accepted);
+  s=e.snapshot(1200,500); assert(s.fresh_channel_count==3);
+  assert(s.channels[5].present && s.channels[5].fresh && s.channels[5].value==1.25f);
+  auto bad_gyro=gyro; bad_gyro.unit=MeasurementUnit::normalized_ratio;
+  assert(!has_valid_structure(bad_gyro));
+  bad_gyro=gyro; bad_gyro.value=1001.0f;
+  assert(!has_valid_structure(bad_gyro));
   SensorObservation temp{}; temp.sensor_id=4; temp.sequence_number=1; temp.monotonic_timestamp_ms=1100;
   temp.kind=ObservationKind::ambient_temperature; temp.unit=MeasurementUnit::degrees_celsius; temp.value=28.5f; temp.confidence=0.8f;
   assert(e.ingest(temp,1200,500)==IngestResult::accepted);
