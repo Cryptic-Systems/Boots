@@ -31,7 +31,7 @@ The squad layer is advisory. It cannot directly command another guardian's effec
 - **Local intelligence** — interprets local observations and may use reviewed shared context. It cannot alter hard safety limits.
 - **Protective policy** — proposes bounded protective behavior.
 - **Safety supervisor** — validates every proposal against compiled limits and defined fallbacks. It has final authority.
-- **Engines / effectors** — carry out approved local actions. Audio integration uses Psychic through its public C API after its exact revision and API are verified.
+- **Engines / effectors** — carry out approved local actions. Psychic remains the intended audio-engine dependency, but Boots will defer deep psychoacoustic integration until its research, API, calibration, and evaluation gates are satisfied. See [the Psychic research status](docs/PSYCHIC_RESEARCH_STATUS.md).
 - **Squad awareness** — exchanges authorized welfare, assistance, connectivity, and environmental notices. It is not a remote-control plane.
 
 ## Hybrid intelligence
@@ -43,8 +43,8 @@ See [docs/SQUAD.md](docs/SQUAD.md).
 ## Domain modules
 
 Planned modules include:
-- audio and hearing protection;
-- wearer state and motion;
+- audio and hearing-protection interfaces;
+- wearer status and motion observations;
 - environmental context for land, water, and air;
 - squad welfare and connectivity;
 - platform-specific sensor adapters.
@@ -63,10 +63,11 @@ Boots progresses from observation and assistance to bounded emergency notificati
 - Stale, invalid, missing, or contradictory data must remain visibly uncertain.
 - Failure of the adaptive layer returns to a conservative local protective default.
 
-## First milestone
+## Immediate Boots-first work
 
-1. Reproducible host build and CI.
-2. Safety validation tests.
-3. Transport-independent squad message types and validation tests.
-4. Psychic dependency/API verification and offline audio evaluation.
-5. Connectivity fault simulation before selecting a field transport.
+1. Keep the host build, CI, and safety tests reproducible.
+2. Define validated, timestamped sensor-observation and wearer-status contracts.
+3. Build local state estimation and event handling with deterministic tests and simulated inputs.
+4. Strengthen squad-awareness message validation, freshness handling, and offline behavior without selecting a field transport prematurely.
+5. Add environmental-context interfaces and platform adapters behind narrow boundaries.
+6. Keep Psychic behind a stable adapter and revisit full integration only after its documented re-entry gates are met.
