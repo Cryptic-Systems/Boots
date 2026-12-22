@@ -72,13 +72,29 @@ class LocalStateEstimator {
       auto& v=out.channels[i]; if(v.present && v.timestamp_ms>=o.monotonic_timestamp_ms) continue;
       v.present=true; v.sensor_id=o.sensor_id; v.sequence_number=o.sequence_number; v.timestamp_ms=o.monotonic_timestamp_ms;
       v.age_ms=now_ms>=o.monotonic_timestamp_ms?now_ms-o.monotonic_timestamp_ms:0;
-      const auto freshness_window_ms = freshness_window_for(o.kind, max_age_ms);\n      v.fresh=now_ms>=o.monotonic_timestamp_ms && v.age_ms<=freshness_window_ms;
+      const auto freshness_window_ms = freshness_window_for(o.kind, max_age_ms);
+      v.fresh=now_ms>=o.monotonic_timestamp_ms && v.age_ms<=freshness_window_ms;
       v.quality=o.quality; v.value=o.value; v.confidence=o.confidence;
     }
     for(const auto& v:out.channels) if(v.present) { if(v.fresh) ++out.fresh_channel_count; else ++out.stale_channel_count; }
     return out;
   }
  private:
+  // Android light, proximity and several environmental sensors are commonly
+  // on-change sensors: silence means the value is stable, not that it vanished.
+  static constexpr std::uint64_t freshness_window_for(ObservationKind kind,
+                                                        std::uint64_t default_ms) noexcept {
+    switch (kind) {
+      case ObservationKind::ambient_illuminance:
+      case ObservationKind::proximity:
+      case ObservationKind::barometric_pressure:
+      case ObservationKind::ambient_temperature:
+      case ObservationKind::ambient_humidity:
+        return default_ms < 60000 ? 60000 : default_ms;
+      default:
+        return default_ms;
+    }
+  }
   struct Slot { bool used{false}; SensorObservation observation{}; };
   static constexpr std::size_t index_of(ObservationKind k) noexcept {
     switch(k) {
