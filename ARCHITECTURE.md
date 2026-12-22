@@ -1,72 +1,72 @@
 # Architecture
 
-Boots is structured so that new sensing domains and protective capabilities can be added without rewriting the core.
+Boots is a distributed defensive protection system. Each wearer has an autonomous local guardian; connected guardians contribute authorized information to a shared squad-awareness layer.
 
-## High-Level Layers
+## System overview
 
-```
-Sensors → Context / State Estimation → Policy → Safety Supervisor → Engines / Effectors
-                              ↑
-                       Squad Awareness Layer
-```
+    Local sensors
+        |
+        v
+    Context and local state estimation <---- approved shared context
+        |
+        v
+    Protective policy
+        |
+        v
+    Safety supervisor
+        |
+        v
+    Local protective engines
 
-- **Sensors** — raw streams (microphones first; later IMU, physiological, environmental, position).
-- **Context / State Estimation** — turns streams into a continuous model of the soldier and environment (acoustic situation, motion state, fatigue indicators, domain, etc.).
-- **Policy** — maps the current state to requested protective or assistive settings. Starts rule-based; learned models can later sit behind the same interface.
-- **Safety Supervisor** — validates every request against the compiled-in safety profile. Rejects, clamps, or falls back to the protective default. Has the last word.
-- **Engines / Effectors** — perform the real-time work. Audio uses Psychic through its public C API (`dsp_*`) and lock-free control mailbox.
-- **Squad Awareness Layer** — selective sharing of state and alerts across the team so soldiers can support one another. See [docs/SQUAD.md](docs/SQUAD.md).
+    Local guardian <---- authenticated, minimized events ----> Squad awareness
+         |                                                        |
+         +------ protection continues offline ------------------+
 
-## Domain Modules
+The squad layer is advisory. It cannot directly command another guardian's effectors or change its safety limits.
 
-Each capability area is a module with a consistent shape so expansion stays clean:
+## Layers
 
-```cpp
-struct DomainModule {
-  virtual ~DomainModule() = default;
-  virtual const char* name() const = 0;
-  virtual void on_samples(const SensorFrame&) = 0;   // feed data in
-  virtual ContextReport context() const = 0;         // what is happening
-  virtual SettingsRequest propose() const = 0;       // what it wants changed
-  virtual SafetyDefaults defaults() const = 0;       // protective fallback
-};
-```
+- **Sensors** — audio first; later motion, physiological, environmental, and other approved sensors.
+- **Context / state estimation** — estimates wearer and environmental state, preserving confidence, provenance, and uncertainty.
+- **Local intelligence** — interprets local observations and may use reviewed shared context. It cannot alter hard safety limits.
+- **Protective policy** — proposes bounded protective behavior.
+- **Safety supervisor** — validates every proposal against compiled limits and defined fallbacks. It has final authority.
+- **Engines / effectors** — carry out approved local actions. Audio integration uses Psychic through its public C API after its exact revision and API are verified.
+- **Squad awareness** — exchanges authorized welfare, assistance, connectivity, and environmental notices. It is not a remote-control plane.
+
+## Hybrid intelligence
+
+Local guardians make time-critical protective decisions from their own validated sensors. Collective intelligence combines selected, privacy-preserving observations to improve shared awareness. Peer data is never treated as unquestionable truth and cannot directly modify another guardian's safety configuration.
+
+See [docs/SQUAD.md](docs/SQUAD.md).
+
+## Domain modules
 
 Planned modules include:
+- audio and hearing protection;
+- wearer state and motion;
+- environmental context for land, water, and air;
+- squad welfare and connectivity;
+- platform-specific sensor adapters.
 
-- `audio` (first — built on Psychic)
-- `body` (motion, impact, physiological indicators)
-- `navigation` / position & hazard
-- `comms`
-- `squad` (team awareness and mutual support)
-- later domain packs: Land, Sea, Air, Space
+Modules propose observations or requests through narrow interfaces. They do not bypass the Safety Supervisor.
 
-Modules never talk to engines directly. Only the Safety Supervisor does.
+## Autonomy
 
-## Autonomy Model
+Boots progresses from observation and assistance to bounded emergency notification. It does not target, control weapons, coordinate armed platforms, or automate use-of-force decisions. See [docs/AUTONOMY.md](docs/AUTONOMY.md).
 
-Boots follows an explicit autonomy ladder:
+## Real-time and reliability rules
 
-1. **Pure Assist** (default)
-2. **Limited Protective Autonomy**
-3. **Stronger Autonomy when a human is down**
+- Real-time audio callbacks must avoid blocking I/O, locks, and unbounded allocation.
+- Network availability is never required for local protection.
+- Messages are authenticated, bounded, versioned, freshness-checked, and least-privilege.
+- Stale, invalid, missing, or contradictory data must remain visibly uncertain.
+- Failure of the adaptive layer returns to a conservative local protective default.
 
-Full details are in [docs/AUTONOMY.md](docs/AUTONOMY.md).
+## First milestone
 
-## Design Rules
-
-- Boots-specific code stays in this repository. General audio improvements go upstream to Psychic, then Boots bumps its pinned commit.
-- Real-time paths allocate no memory and take no locks.
-- Shared primitives may later move into a small common core once a second domain needs them.
-- Safety-critical code lives under `src/safety/` and is protected by CODEOWNERS.
-- Fail-safe behavior is mandatory: if the smart layer fails, the system drops to protective defaults and keeps running.
-
-## Milestone 1 — Boots Audio
-
-1. Load representative audio (impulse events, vehicle/engine noise, speech).
-2. Detect loudness and impulse events.
-3. Policy proposes limiter / gain / processing changes.
-4. Safety Supervisor validates; only approved values reach Psychic.
-5. Demonstrate protection holding while speech and critical ambient cues remain usable.
-
-Later milestones add body/motion sensing, the continuous soldier-state model, and the squad awareness layer.
+1. Reproducible host build and CI.
+2. Safety validation tests.
+3. Transport-independent squad message types and validation tests.
+4. Psychic dependency/API verification and offline audio evaluation.
+5. Connectivity fault simulation before selecting a field transport.
