@@ -18,9 +18,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up CMake
-        uses: lukka/get-cmake@v3.30.3
-
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBOOTS_FETCH_PSYCHIC=ON -DBUILD_TESTING=ON
 
