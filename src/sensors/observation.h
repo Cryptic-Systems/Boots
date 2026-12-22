@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 namespace boots::sensors {
-enum class ObservationKind : std::uint8_t { motion_intensity=1, ambient_temperature=2, ambient_humidity=3, water_contact=4, sensor_health=5 };
-enum class MeasurementUnit : std::uint8_t { normalized_ratio=1, degrees_celsius=2, percent=3, boolean=4 };
+enum class ObservationKind : std::uint8_t { motion_intensity=1, ambient_temperature=2, ambient_humidity=3, water_contact=4, sensor_health=5, angular_velocity=6 };
+enum class MeasurementUnit : std::uint8_t { normalized_ratio=1, degrees_celsius=2, percent=3, boolean=4, radians_per_second=5 };
 enum class ObservationQuality : std::uint8_t { valid=1, degraded=2 };
 // Initial scope excludes physiological/medical measurements.
 struct SensorObservation {
@@ -22,6 +22,7 @@ inline bool has_valid_structure(const SensorObservation& o) noexcept {
   switch(o.kind) {
     case ObservationKind::motion_intensity:
     case ObservationKind::sensor_health: return o.unit==MeasurementUnit::normalized_ratio && o.value>=0.0f && o.value<=1.0f;
+    case ObservationKind::angular_velocity: return o.unit==MeasurementUnit::radians_per_second && o.value>=0.0f && o.value<=1000.0f;
     case ObservationKind::ambient_temperature: return o.unit==MeasurementUnit::degrees_celsius && o.value>=-100.0f && o.value<=150.0f;
     case ObservationKind::ambient_humidity: return o.unit==MeasurementUnit::percent && o.value>=0.0f && o.value<=100.0f;
     case ObservationKind::water_contact: return o.unit==MeasurementUnit::boolean && (o.value==0.0f || o.value==1.0f);
@@ -35,7 +36,7 @@ struct ObservationView {
   ObservationQuality quality{ObservationQuality::degraded}; float value{0.0f}; float confidence{0.0f};
 };
 struct LocalStateSnapshot {
-  static constexpr std::size_t kChannelCount=5;
+  static constexpr std::size_t kChannelCount=6;
   std::array<ObservationView,kChannelCount> channels{};
   std::size_t fresh_channel_count{0}; std::size_t stale_channel_count{0};
 };
@@ -77,7 +78,7 @@ class LocalStateEstimator {
  private:
   struct Slot { bool used{false}; SensorObservation observation{}; };
   static constexpr std::size_t index_of(ObservationKind k) noexcept {
-    switch(k) { case ObservationKind::motion_intensity:return 0; case ObservationKind::ambient_temperature:return 1; case ObservationKind::ambient_humidity:return 2; case ObservationKind::water_contact:return 3; case ObservationKind::sensor_health:return 4; }
+    switch(k) { case ObservationKind::motion_intensity:return 0; case ObservationKind::ambient_temperature:return 1; case ObservationKind::ambient_humidity:return 2; case ObservationKind::water_contact:return 3; case ObservationKind::sensor_health:return 4; case ObservationKind::angular_velocity:return 5; }
     return LocalStateSnapshot::kChannelCount;
   }
   std::array<Slot,kCapacity> slots_{};
