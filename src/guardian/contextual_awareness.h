@@ -17,6 +17,9 @@ struct SquadAdvisoryInput {
   std::size_t rejected_advisories{0};
   std::size_t conflicting_reports{0};
   std::uint64_t newest_advisory_age_ms{0};
+  std::size_t assistance_requests{0};
+  std::size_t equipment_health_updates{0};
+  std::size_t environmental_events{0};
 };
 
 enum class SquadContextState : std::uint8_t {
@@ -45,6 +48,9 @@ struct ContextualAwarenessSnapshot {
   std::size_t rejected_squad_advisories{0};
   std::size_t conflicting_squad_reports{0};
   std::uint64_t newest_squad_advisory_age_ms{0};
+  std::size_t squad_assistance_requests{0};
+  std::size_t squad_equipment_health_updates{0};
+  std::size_t squad_environmental_events{0};
 
   bool local_context_available{false};
   bool uncertainty_present{false};
@@ -100,6 +106,9 @@ class ContextualAwareness {
     out.rejected_squad_advisories = squad.rejected_advisories;
     out.conflicting_squad_reports = squad.conflicting_reports;
     out.newest_squad_advisory_age_ms = squad.newest_advisory_age_ms;
+    out.squad_assistance_requests = squad.assistance_requests;
+    out.squad_equipment_health_updates = squad.equipment_health_updates;
+    out.squad_environmental_events = squad.environmental_events;
     if (!squad.transport_available) {
       out.squad_state = SquadContextState::local_only;
     } else if (squad.fresh_advisories == 0 ||
