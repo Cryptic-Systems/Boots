@@ -37,7 +37,7 @@ int main() {
   CHECK(sessions.establish(42, mismatch, 1300) == PeerSessionResult::identity_mismatch);
   auto excessive = verified;
   excessive.session_epoch = 2;
-  excessive.expires_at_ms = 1100 + PeerSessionRegistry::kMaximumSessionLifetimeMs + 1;
+  excessive.expires_at_ms = 1300 + PeerSessionRegistry::kMaximumSessionLifetimeMs + 1;
   CHECK(sessions.establish(42, excessive, 1300) == PeerSessionResult::excessive_lifetime);
   auto already_expired = verified;
   already_expired.session_epoch = 2;
