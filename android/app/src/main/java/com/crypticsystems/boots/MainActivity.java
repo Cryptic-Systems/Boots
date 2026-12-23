@@ -54,7 +54,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
     private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampNs);
-    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);
+    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);\n    private static native void nativeResetOrientation();
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
