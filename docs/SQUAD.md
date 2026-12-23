@@ -126,3 +126,13 @@ This milestone is data-contract and cache work only. It does not implement trans
 - Enforce a maximum 24-hour event lifetime and reject future-dated events at cache admission.
 - Tests verify all three event categories flow through the bridge into the guardian snapshot, along with offline, rejection and expiry behavior.
 - The bridge remains local computation only. No transport, encryption, pairing, or automatic response behavior is introduced.
+
+
+## 1.3.2 — local human-readable squad event timeline
+`src/squad/event_timeline.h` provides a bounded, single-owner local history for events that have already passed the future admission/security layer:
+- Retains at most 64 event records and reports when the oldest record is displaced to make room.
+- Produces fixed human-readable summaries from validated event enums; it does not accept or render peer-supplied free-form text.
+- Tracks ACTIVE, ACKNOWLEDGED and EXPIRED as distinct states. Expiry changes the state but preserves the record and any local acknowledgement metadata until bounded-history eviction.
+- Acknowledgement records the local guardian identifier and local monotonic timestamp. It is local-only, does not modify the sender's event and does not mean the request was resolved.
+- Rejects malformed, future-dated, already-expired, duplicate and invalid acknowledgement inputs.
+- No dispatch, diagnosis, peer control, transport I/O, dynamic allocation or safety-policy changes. Local guardians continue independently when offline.
