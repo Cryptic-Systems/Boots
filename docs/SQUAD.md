@@ -155,3 +155,13 @@ This milestone is data-contract and cache work only. It does not implement trans
 - Local guardian operation does not depend on any peer being provisioned, connected or authenticated.
 
 This is a lifecycle contract, not a secure live connection. The registry is volatile and its adapter-verification inputs are trusted caller data. Production requires reviewed authenticated encryption, secure identity/key provisioning and rotation, durable anti-replay/session epochs, adapter isolation, privacy review and independent security assessment. Do not implement custom cryptography or enable real squad transport as part of this milestone.
+
+## 1.9.0 — coordinated peer revocation
+`src/squad/peer_revocation.h` provides a single-owner revocation operation across the current in-memory squad state:
+- Revokes the peer session first, then removes the peer from the admission allowlist and both status and typed-event caches.
+- If the session registry no longer contains the peer, it still purges stale admission/cache records. Repeating cleanup is safe.
+- If input is invalid or the session registry rejects the operation because its monotonic clock regressed, no other store is mutated; this avoids a partial revocation.
+- The report exposes the session result and whether each store contained state to remove.
+- Unrelated peer sessions and cached advisory data remain intact.
+- Callers must serialize revocation with session establishment, message admission, cache writes and reads. The coordinator is not thread-safe and does not provide distributed revocation delivery.
+- This is local in-memory lifecycle coordination only. It adds no transport, cryptography, durable revocation list, remote command or change to independent offline guardian behavior.
