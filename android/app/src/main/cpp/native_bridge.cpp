@@ -594,6 +594,8 @@ Java_com_crypticsystems_boots_MainActivity_nativeProvisionLocalTestPeer(
     JNIEnv* env, jclass, jlong supplied_peer_id) {
   if (!g_peer_state_initialized)
     return to_java(env, "Squad peer storage is unavailable; local guardian remains active.");
+  if (supplied_peer_id <= 0)
+    return to_java(env, "Peer identifier must be a positive nonzero value.");
   const auto result = g_peer_sessions.provision_peer(
       static_cast<std::uint64_t>(supplied_peer_id));
   using Result = boots::squad::PeerSessionResult;
@@ -611,6 +613,8 @@ Java_com_crypticsystems_boots_MainActivity_nativeRevokeLocalTestPeer(
     JNIEnv* env, jclass, jlong supplied_peer_id, jlong supplied_now) {
   if (!g_peer_state_initialized)
     return to_java(env, "Squad peer storage is unavailable; local guardian remains active.");
+  if (supplied_peer_id <= 0 || supplied_now <= 0)
+    return to_java(env, "Peer identifier and monotonic timestamp must be positive.");
   const auto result = g_peer_sessions.revoke(
       static_cast<std::uint64_t>(supplied_peer_id),
       static_cast<std::uint64_t>(supplied_now));
