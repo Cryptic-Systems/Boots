@@ -164,3 +164,32 @@ Acknowledgement metadata remains visible after expiry and after later resolution
 8. Optionally resolve a still-active request and confirm acknowledgement is not required before explicit closure.
 
 Archive schema version 2 stores closure timestamps and the local closing guardian identifier. Version 1 archives are migrated on read, preserving existing events and acknowledgement metadata. Storage remains app-private and atomic. This is a local prototype workflow, not a verified assistance-dispatch or emergency-response service.
+
+
+## 1.7.0 — durable squad peer-state storage (local test only)
+
+The Android Field Test app now connects the native peer lifecycle registry and archive codec to an app-private AtomicFile store. The file is bounded to the exact 284-byte maximum archive size. It contains only pseudonymous peer IDs, revocation flags and session-epoch high-water marks; it never stores keys, credentials, authenticated sessions, sensor data or location.
+
+### Verify peer persistence across force-stop
+
+1. Install the 1.7.0 APK over the existing Field Test app without clearing data.
+2. Open **SQUAD IDENTITY STORAGE · LOCAL TEST ONLY**. Confirm it reports **READY**.
+3. Select **Provision local test peer 1001**. Confirm the peer appears as **PROVISIONED**.
+4. Force-stop the app through Android Settings (do not clear app data), then reopen it.
+5. Confirm peer 1001 still appears as **PROVISIONED**.
+6. Select **Revoke local test peer 1001**. Confirm it appears as **REVOKED**.
+7. Force-stop and reopen again. Confirm peer 1001 remains **REVOKED**.
+8. Select **Provision local test peer 1001** again. Confirm it becomes **PROVISIONED** only after that explicit local action.
+9. Repeat force-stop/reopen and confirm the state remains PROVISIONED.
+
+These controls exercise local persistence only. They do not create a live peer connection, authenticate a remote identity, exchange messages, or prove transport security. Epoch replay behavior is covered by native tests; the current Android UI does not establish authenticated sessions or increment epochs.
+
+### Storage failure behavior
+
+- Reads are bounded to 284 bytes. The native decoder validates the complete versioned archive, exact length, checksum, flags and peer identities before replacing live state.
+- Android AtomicFile.openRead() performs backup recovery after interrupted writes. Writes use startWrite / finishWrite; failed writes call failWrite.
+- A malformed, truncated, oversized or unreadable existing archive is not overwritten automatically. Squad peer operations remain disabled and the independent local guardian continues to run.
+- If a peer-state save fails after a local test mutation, the in-memory mutation is rolled back to the last exported snapshot and squad operations are disabled for that process. The UI reports that the change was not confirmed.
+- The archive checksum detects accidental corruption; it is not a cryptographic integrity mechanism. App-private storage is not a substitute for secure key storage or a reviewed security design.
+
+This is still a field-test persistence adapter, not production squad security. No transport, pairing, cryptography, remote revocation delivery or admission-gate integration is enabled.
