@@ -83,3 +83,18 @@ A 30-second no-motion context sets **Human verification suggested: YES**. This i
 Test it by keeping the phone still while the app is visible and accelerometer samples remain fresh, then move it and confirm the no-motion interval resets. Background the app or interrupt sensor delivery and confirm the context becomes unreliable rather than extending the stillness interval. Test again with orientation confidence degraded: the orientation limitation should be shown separately and should not make a healthy accelerometer stream disappear. Your phone does not need a gyroscope or either rotation-vector sensor for this feature.
 
 Stillness can reflect rest, sleep, deliberate concealment, device removal, a stationary device, sensor obstruction or failure, or many other benign conditions. A chest-mounted phone is not guaranteed to move exactly like its wearer. This context cannot distinguish those cases. It must never be interpreted as proof of incapacitation or used for autonomous action. The prototype remains a software test app, not protective equipment or an emergency system.
+
+
+## 1.1.0 — local-first contextual awareness
+
+The status panel now summarizes environmental observation coverage, sensor/equipment availability, stale sensor samples and squad-context availability.
+
+- **Environment:** shows how many monitored environmental channels have fresh readings and how many known readings are stale. A reading is displayed as an observation, not automatically classified as a hazard.
+- **Water contact:** shows OBSERVED only when a fresh positive water-contact observation exists, NOT OBSERVED only when a fresh negative observation exists, and NO FRESH READING when no current observation is available. The current phone prototype does not have a water-contact sensor, so it should normally show NO FRESH READING.
+- **Equipment:** summarizes registered sensors as available, disconnected or faulted, and separately counts available sensors whose last sample is stale. Unsupported hardware is not treated as a fault.
+- **Squad context:** currently reports LOCAL ONLY. The data contract can accept a future adapter's already-authenticated, authorized and freshness-checked advisory summary, but no radio transport or peer pairing is implemented by this milestone.
+- **Offline behavior:** local observations and wearer-state reporting continue without a network. Peer data is advisory only and cannot change local protective limits or trigger remote control.
+
+A missing sensor or absent reading is unknown, not evidence that an environmental condition is absent. Environmental readings are raw context; this milestone does not infer heat injury, drowning, contamination, threat, or any other diagnosis or hazard. Squad conflicts, rejected messages or loss of fresh peer data downgrade only the squad-context label and do not disable the local guardian.
+
+The new native tests cover fresh/stale environmental coverage, equipment health, offline operation, fresh peer advisories, conflicting reports and rejected/stale peer context.
