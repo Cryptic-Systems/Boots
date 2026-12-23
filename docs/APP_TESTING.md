@@ -41,11 +41,13 @@ The app discovers supported Android sensors and shows a capability dashboard for
 3. Slowly tilt the phone while keeping its position nearly fixed. The gravity-compensated movement value may respond briefly, then settle. The raw total should remain around 9.8 m/s².
 4. Do not interpret these readings as calibrated body-motion or fall detection.
 
-### Capability dashboard and freshness\n\nThe dashboard updates as samples arrive. Motion/gravity channels use a 5-second freshness window; orientation and magnetic-field channels use 15 seconds; on-change environmental channels use 120 seconds so stable readings are not incorrectly marked stale. Android accuracy callbacks are displayed separately from freshness. Unsupported sensors remain explicitly listed rather than disappearing from the dashboard.\n\n### Fresh-channel behavior
+### Capability dashboard and freshness
 
-Accelerometer, gyroscope, linear-acceleration and gravity channels use a short freshness window. Orientation is maintained as its own observation channel. Light, proximity, barometer, temperature and humidity are often Android on-change sensors: they may send no new event while their value is stable. Those channels now retain freshness longer instead of disappearing after five seconds. A missing or unsupported sensor remains optional.
+The dashboard updates as samples arrive. Motion/gravity channels use a 5-second freshness window; orientation and magnetic-field channels use 15 seconds; most on-change environmental channels use 120 seconds. Ambient light is intentionally different: it uses a 5-second freshness window so an old illuminated-room value is not presented as current after the phone enters darkness. Android accuracy callbacks are displayed separately from freshness. Unsupported sensors remain explicitly listed rather than disappearing from the dashboard.
 
-Sampling runs at Android's normal rate while the activity is visible. On-change sensors report when their measured value changes; unchanged readings are retained rather than treated as new samples. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
+### Fresh-channel behavior
+
+The ambient-light listener requests Android's fastest available event delivery with sensor batching disabled. This is a request to the Android sensor framework, not a guarantee that the hardware will sample continuously: the sensor may still apply a hardware change threshold. The dashboard's 250 ms heartbeat only updates the displayed sample age; it never fabricates readings. If light does not produce a new event, its last value remains visible but becomes STALE after five seconds. Other on-change channels retain their longer quiet-period allowance. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
 
 ## Existing software-state checks
 
