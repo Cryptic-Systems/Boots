@@ -71,7 +71,7 @@ class SquadEventCache {
       if (entry.event.pseudonymous_sender_id == event.pseudonymous_sender_id) {
         ++peer_count;
         if (oldest_peer_entry == nullptr ||
-            entry.event.created_at_ms < oldest_peer_entry->event.created_at_ms)
+            entry.event.sequence_number < oldest_peer_entry->event.sequence_number)
           oldest_peer_entry = &entry;
       }
     }
