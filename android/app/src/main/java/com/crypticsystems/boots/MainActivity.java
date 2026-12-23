@@ -137,7 +137,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             case Sensor.TYPE_ROTATION_VECTOR:
             case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR:
             case Sensor.TYPE_MAGNETIC_FIELD: return 15000L;
-            default: return 120000L; // on-change environmental sensors can remain silent while stable
+            case Sensor.TYPE_LIGHT: return 5000L; // light changes must be visible promptly; old values age out quickly
+            default: return 120000L; // other on-change environmental sensors can remain silent while stable
         }
     }
 
@@ -263,7 +264,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         for (int type : monitoredSensorTypes()) {
             Sensor sensor = findDefaultSensor(type);
             if (sensor == null) continue;
-            boolean active = sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL);
+            // Ambient light is a responsiveness-critical channel in this field test.
+            // Ask Android for the fastest available event delivery and disable batching.
+            // The delay is a hint; hardware may still apply its own change threshold.
+            int samplingDelayUs = type == Sensor.TYPE_LIGHT
+                    ? SensorManager.SENSOR_DELAY_FASTEST : SensorManager.SENSOR_DELAY_NORMAL;
+            boolean active = sensorManager.registerListener(
+                    this, sensor, samplingDelayUs, 0);
             registrationStates.put(type, active);
             registered |= active;
         }
