@@ -3,7 +3,7 @@
 #include "events/local_event.h"
 #include "guardian/supervisor.h"
 #include "sensors/observation.h"
-#include "sensors/gravity_tilt_estimator.h"
+#include "sensors/adaptive_orientation_estimator.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -11,7 +11,7 @@
 
 namespace {
 boots::sensors::LocalStateEstimator g_sensors;
-boots::sensors::GravityTiltEstimator g_tilt_estimator;
+boots::sensors::AdaptiveOrientationEstimator g_orientation_estimator;
 boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
@@ -54,36 +54,32 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeEstimateTilt(JNIEnv* env, jclass,
                                                                jfloat ax, jfloat ay, jfloat az,
-                                                               jlong event_timestamp_ms) {
-  const auto estimate = g_tilt_estimator.update(ax, ay, az,
-      static_cast<std::uint64_t>(event_timestamp_ms));
-  char buffer[192]{};
-  switch (estimate.validity) {
-    case boots::sensors::TiltValidity::valid:
-      std::snprintf(buffer, sizeof(buffer),
-          "GRAVITY TILT VALID · pitch %.1f° · roll %.1f° · confidence %.2f",
-          estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence);
-      break;
-    case boots::sensors::TiltValidity::dynamic_motion:
-      std::snprintf(buffer, sizeof(buffer),
-          "TILT UNRELIABLE · dynamic acceleration %.2f m/s² · confidence %.2f",
-          estimate.dynamic_acceleration, estimate.confidence);
-      break;
-    case boots::sensors::TiltValidity::implausible_gravity:
-      std::snprintf(buffer, sizeof(buffer),
-          "TILT UNAVAILABLE · acceleration magnitude %.2f m/s² is not gravity-like",
-          estimate.acceleration_magnitude);
-      break;
-    case boots::sensors::TiltValidity::stale:
-      std::snprintf(buffer, sizeof(buffer),
-          "TILT REACQUIRING · sensor gap exceeded freshness window");
-      break;
-    default:
-      std::snprintf(buffer, sizeof(buffer),
-          "TILT INITIALIZING · collecting gravity reference");
-      break;
+                                                               jlong event_timestamp_ns) {
+  const auto estimate = g_orientation_estimator.update_accelerometer(ax, ay, az,
+      static_cast<std::uint64_t>(event_timestamp_ns));
+  char buffer[256]{};
+  if (!estimate.has_estimate()) {
+    std::snprintf(buffer, sizeof(buffer), "ORIENTATION INITIALIZING · collecting sensor reference");
+  } else {
+    const char* source = estimate.quality==boots::sensors::OrientationQuality::fused_estimate
+        ? "ACCEL + GYRO FUSED"
+        : (estimate.quality==boots::sensors::OrientationQuality::accelerometer_estimate
+            ? "ACCELEROMETER ESTIMATE" : "ORIENTATION DEGRADED");
+    std::snprintf(buffer, sizeof(buffer),
+        "%s · pitch %.1f° · roll %.1f° · confidence %.2f · accel %.2f · disagreement %.1f°",
+        source, estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence,
+        estimate.accelerometer_confidence, estimate.gyro_accel_disagreement_degrees);
   }
   return to_java(env, buffer);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeUpdateGyroscope(JNIEnv* env, jclass,
+                                                                  jfloat gx, jfloat gy, jfloat gz,
+                                                                  jlong event_timestamp_ns) {
+  g_orientation_estimator.update_gyroscope(gx, gy, gz,
+      static_cast<std::uint64_t>(event_timestamp_ns));
+  return to_java(env, "Gyroscope rotation sample incorporated into orientation estimate.");
 }
 
 extern "C" JNIEXPORT jstring JNICALL
