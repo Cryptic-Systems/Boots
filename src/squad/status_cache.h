@@ -86,7 +86,8 @@ class SquadStatusCache {
       ++out.fresh_entries;
       const auto created = entry.message.observation.created_at_ms;
       const auto age = now_ms >= created ? now_ms - created : 0;
-      if (age > out.newest_age_ms) out.newest_age_ms = age;
+      if (out.fresh_entries == 1 || age < out.newest_age_ms)
+        out.newest_age_ms = age;
     }
     return out;
   }
