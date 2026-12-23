@@ -261,7 +261,6 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass
       if (!link.occupied || link.local_event_id != g_active_event_id) continue;
       g_squad_timeline.acknowledge(kLocalGuardianId, link.sequence,
           kLocalGuardianId, now);
-      link.occupied = false;
       break;
     }
     g_active_event_id = 0;
@@ -387,7 +386,6 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledgeTimeline(
           link.local_event_id, static_cast<std::uint64_t>(supplied_now));
       if (local_result == boots::events::AcknowledgeResult::acknowledged &&
           g_active_event_id == link.local_event_id) g_active_event_id = 0;
-      link.occupied = false;
       break;
     }
     return to_java(env, "Timeline entry acknowledged locally. This does not resolve the request.");
@@ -406,8 +404,15 @@ Java_com_crypticsystems_boots_MainActivity_nativeResolveTimeline(
       kLocalGuardianId, static_cast<std::uint64_t>(sequence),
       kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
   using Result = boots::squad::SquadEventTimeline::Result;
-  if (result == Result::stored)
+  if (result == Result::stored) {
+    for (const auto& link : g_timeline_links) {
+      if (!link.occupied || link.sequence != static_cast<std::uint64_t>(sequence)) continue;
+      g_events.close(link.local_event_id, static_cast<std::uint64_t>(supplied_now), true);
+      if (g_active_event_id == link.local_event_id) g_active_event_id = 0;
+      break;
+    }
     return to_java(env, "Assistance request marked RESOLVED locally. This records an explicit closure; it is not independently verified.");
+  }
   if (result == Result::already_closed)
     return to_java(env, "This assistance request is already closed.");
   return to_java(env, "Assistance resolution was rejected.");
@@ -420,8 +425,15 @@ Java_com_crypticsystems_boots_MainActivity_nativeCancelTimeline(
       kLocalGuardianId, static_cast<std::uint64_t>(sequence),
       kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
   using Result = boots::squad::SquadEventTimeline::Result;
-  if (result == Result::stored)
+  if (result == Result::stored) {
+    for (const auto& link : g_timeline_links) {
+      if (!link.occupied || link.sequence != static_cast<std::uint64_t>(sequence)) continue;
+      g_events.close(link.local_event_id, static_cast<std::uint64_t>(supplied_now), false);
+      if (g_active_event_id == link.local_event_id) g_active_event_id = 0;
+      break;
+    }
     return to_java(env, "Assistance request CANCELLED locally.");
+  }
   if (result == Result::already_closed)
     return to_java(env, "This assistance request is already closed.");
   return to_java(env, "Assistance cancellation was rejected.");
