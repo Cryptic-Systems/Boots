@@ -34,11 +34,16 @@ int main() {
   auto uncertain = make_context_input(cache, true, 1, 0, 1600);
   assert(uncertain.rejected_advisories == 1);
 
-  auto expired = make_context_input(cache, true, 0, 0, 5000);
+  auto partially_expired = make_context_input(cache, true, 0, 0, 5000);
+  assert(partially_expired.fresh_advisories == 1);
+  assert(partially_expired.expired_advisories == 1);
+  assert(partially_expired.newest_advisory_age_ms == 4500);
+
+  auto expired = make_context_input(cache, true, 0, 0, 6000);
   assert(expired.fresh_advisories == 0);
   assert(expired.expired_advisories == 1);
 
-  auto no_transport = make_context_input(cache, false, 0, 0, 5100);
+  auto no_transport = make_context_input(cache, false, 0, 0, 6100);
   assert(!no_transport.transport_available);
   assert(no_transport.fresh_advisories == 0);
   return 0;
