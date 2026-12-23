@@ -65,10 +65,18 @@ Java_com_crypticsystems_boots_MainActivity_nativeEstimateTilt(JNIEnv* env, jclas
         ? "ACCEL + GYRO FUSED"
         : (estimate.quality==boots::sensors::OrientationQuality::accelerometer_estimate
             ? "ACCELEROMETER ESTIMATE" : "ORIENTATION DEGRADED");
-    std::snprintf(buffer, sizeof(buffer),
-        "%s · pitch %.1f° · roll %.1f° · confidence %.2f · accel %.2f · disagreement %.1f°",
-        source, estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence,
-        estimate.accelerometer_confidence, estimate.gyro_accel_disagreement_degrees);
+    if (estimate.platform_crosscheck_available) {
+      std::snprintf(buffer, sizeof(buffer),
+          "%s · pitch %.1f° · roll %.1f° · confidence %.2f · accel %.2f · gyro delta %.1f° · rotation delta %.1f°",
+          source, estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence,
+          estimate.accelerometer_confidence, estimate.gyro_accel_disagreement_degrees,
+          estimate.platform_disagreement_degrees);
+    } else {
+      std::snprintf(buffer, sizeof(buffer),
+          "%s · pitch %.1f° · roll %.1f° · confidence %.2f · accel %.2f · gyro delta %.1f°",
+          source, estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence,
+          estimate.accelerometer_confidence, estimate.gyro_accel_disagreement_degrees);
+    }
   }
   return to_java(env, buffer);
 }
@@ -88,10 +96,16 @@ Java_com_crypticsystems_boots_MainActivity_nativeUpdateRotationVector(
   const auto estimate=g_orientation_estimator.snapshot(timestamp);
   const char* source=geomagnetic==JNI_TRUE ? "GEOMAGNETIC ROTATION VECTOR" : "ROTATION VECTOR";
   char buffer[256]{};
-  std::snprintf(buffer,sizeof(buffer),
-      "%s · heading %.1f° · pitch %.1f° · roll %.1f° · source confidence %.2f · cross-check %.1f°",
-      source,estimate.heading_degrees,pitch,roll,estimate.platform_confidence,
-      estimate.platform_disagreement_degrees);
+  if (estimate.platform_crosscheck_available) {
+    std::snprintf(buffer,sizeof(buffer),
+        "%s · heading %.1f° · pitch %.1f° · roll %.1f° · source confidence %.2f · tilt delta %.1f°",
+        source,estimate.heading_degrees,pitch,roll,estimate.platform_confidence,
+        estimate.platform_disagreement_degrees);
+  } else {
+    std::snprintf(buffer,sizeof(buffer),
+        "%s · heading %.1f° · pitch %.1f° · roll %.1f° · source confidence %.2f · tilt cross-check pending",
+        source,estimate.heading_degrees,pitch,roll,estimate.platform_confidence);
+  }
   return to_java(env,buffer);
 }
 
