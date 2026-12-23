@@ -1,0 +1,186 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace boots::sensors {
+
+enum class OrientationQuality : std::uint8_t { unavailable=0, accelerometer_estimate, fused_estimate, degraded, stale };
+
+struct OrientationEstimate {
+  OrientationQuality quality{OrientationQuality::unavailable};
+  float pitch_degrees{0.0f};
+  float roll_degrees{0.0f};
+  float confidence{0.0f};
+  float accelerometer_confidence{0.0f};
+  float gyro_accel_disagreement_degrees{0.0f};
+  bool gyroscope_available{false};
+  std::uint64_t timestamp_ns{0};
+  bool has_estimate() const noexcept { return quality!=OrientationQuality::unavailable; }
+  bool high_confidence() const noexcept { return confidence>=0.80f && quality==OrientationQuality::fused_estimate; }
+};
+
+// Adaptive tilt estimator. Accelerometer-only devices still receive a visible,
+// explicitly lower-confidence tilt estimate. When a gyroscope is present it
+// propagates short-term rotation and the accelerometer corrects long-term drift.
+// Neither sensor is universally "more accurate": each has different failure modes.
+class AdaptiveOrientationEstimator {
+ public:
+  static constexpr float kGravity=9.80665f;
+  static constexpr std::uint64_t kMaxAccelGapNs=500000000ULL;
+  static constexpr std::uint64_t kMaxGyroGapNs=250000000ULL;
+
+  void update_gyroscope(float gx,float gy,float gz,std::uint64_t timestamp_ns) noexcept {
+    if (!std::isfinite(gx)||!std::isfinite(gy)||!std::isfinite(gz)||timestamp_ns==0) return;
+    if (!gyro_initialized_) {
+      gyro_initialized_=true;
+      gyro_timestamp_ns_=timestamp_ns;
+      gyro_available_=true;
+      return;
+    }
+    if (timestamp_ns<=gyro_timestamp_ns_) return;
+    const auto gap=timestamp_ns-gyro_timestamp_ns_;
+    gyro_timestamp_ns_=timestamp_ns;
+    if (gap>kMaxGyroGapNs) {
+      gyro_available_=false;
+      gyro_integrity_=0.0f;
+      return;
+    }
+    const float dt=static_cast<float>(gap)*1.0e-9f;
+    // Small-angle tilt propagation in the device frame. Yaw is intentionally
+    // not inferred here; full 3-D heading uses a rotation-vector/magnetometer path.
+    if (orientation_initialized_) {
+      gyro_roll_ += gx*dt*57.29577951308232f;
+      gyro_pitch_ += gy*dt*57.29577951308232f;
+    }
+    gyro_available_=true;
+    gyro_integrity_=std::max(0.0f,std::min(1.0f,1.0f-static_cast<float>(gap)/
+        static_cast<float>(kMaxGyroGapNs)));
+  }
+
+  OrientationEstimate update_accelerometer(float ax,float ay,float az,
+                                             std::uint64_t timestamp_ns) noexcept {
+    OrientationEstimate out{};
+    if (!std::isfinite(ax)||!std::isfinite(ay)||!std::isfinite(az)||timestamp_ns==0) return out;
+    const float magnitude=std::sqrt(ax*ax+ay*ay+az*az);
+    if (!std::isfinite(magnitude)||magnitude<1.0f||magnitude>40.0f) return out;
+    if (!accel_initialized_) {
+      gravity_[0]=ax; gravity_[1]=ay; gravity_[2]=az;
+      accel_initialized_=true;
+      accel_timestamp_ns_=timestamp_ns;
+      accel_pitch_=pitch_from_gravity(ax,ay,az);
+      accel_roll_=roll_from_gravity(ax,ay,az);
+      if (!orientation_initialized_) {
+        fused_pitch_=gyro_pitch_=accel_pitch_;
+        fused_roll_=gyro_roll_=accel_roll_;
+        orientation_initialized_=true;
+      }
+      return make_estimate(timestamp_ns,magnitude,0.0f);
+    }
+    if (timestamp_ns<=accel_timestamp_ns_) return out;
+    const auto gap=timestamp_ns-accel_timestamp_ns_;
+    accel_timestamp_ns_=timestamp_ns;
+    if (gap>kMaxAccelGapNs) {
+      gravity_[0]=ax; gravity_[1]=ay; gravity_[2]=az;
+      accel_pitch_=pitch_from_gravity(ax,ay,az);
+      accel_roll_=roll_from_gravity(ax,ay,az);
+      accel_confidence_=0.0f;
+      return make_estimate(timestamp_ns,magnitude,0.0f,true);
+    }
+
+    const float rx=ax-gravity_[0], ry=ay-gravity_[1], rz=az-gravity_[2];
+    const float dynamic=std::sqrt(rx*rx+ry*ry+rz*rz);
+    const float dt=static_cast<float>(gap)*1.0e-9f;
+    const float alpha=std::exp(-dt/0.8f);
+    gravity_[0]=alpha*gravity_[0]+(1.0f-alpha)*ax;
+    gravity_[1]=alpha*gravity_[1]+(1.0f-alpha)*ay;
+    gravity_[2]=alpha*gravity_[2]+(1.0f-alpha)*az;
+    const float gm=std::sqrt(gravity_[0]*gravity_[0]+gravity_[1]*gravity_[1]+gravity_[2]*gravity_[2]);
+    accel_pitch_=pitch_from_gravity(gravity_[0],gravity_[1],gravity_[2]);
+    accel_roll_=roll_from_gravity(gravity_[0],gravity_[1],gravity_[2]);
+    const float gravity_error=std::fabs(magnitude-kGravity);
+    const float penalty=std::max(dynamic/2.0f,gravity_error/1.5f);
+    accel_confidence_=(gm>=7.0f&&gm<=12.5f&&magnitude>=7.5f&&magnitude<=12.5f)
+        ? std::max(0.0f,std::min(1.0f,1.0f-penalty)) : 0.0f;
+
+    if (!orientation_initialized_) {
+      fused_pitch_=gyro_pitch_=accel_pitch_;
+      fused_roll_=gyro_roll_=accel_roll_;
+      orientation_initialized_=true;
+    }
+    const bool gyro_fresh=gyro_available_ && timestamp_ns>=gyro_timestamp_ns_
+        && timestamp_ns-gyro_timestamp_ns_<=kMaxGyroGapNs;
+    if (gyro_fresh) {
+      const float correction=1.0f-std::exp(-dt/2.0f);
+      fused_pitch_ += correction*angle_delta(accel_pitch_,fused_pitch_);
+      fused_roll_ += correction*angle_delta(accel_roll_,fused_roll_);
+      gyro_pitch_=fused_pitch_;
+      gyro_roll_=fused_roll_;
+    } else {
+      fused_pitch_=accel_pitch_;
+      fused_roll_=accel_roll_;
+    }
+    return make_estimate(timestamp_ns,magnitude,dynamic);
+  }
+
+  void reset() noexcept {
+    accel_initialized_=gyro_initialized_=orientation_initialized_=gyro_available_=false;
+    accel_timestamp_ns_=gyro_timestamp_ns_=0;
+    accel_confidence_=gyro_integrity_=0.0f;
+    gravity_[0]=gravity_[1]=gravity_[2]=0.0f;
+    fused_pitch_=fused_roll_=gyro_pitch_=gyro_roll_=0.0f;
+  }
+
+ private:
+  static float pitch_from_gravity(float x,float y,float z) noexcept {
+    return std::atan2(-x,std::sqrt(y*y+z*z))*57.29577951308232f;
+  }
+  static float roll_from_gravity(float x,float y,float z) noexcept {
+    return std::atan2(y,z)*57.29577951308232f;
+  }
+  static float angle_delta(float target,float current) noexcept {
+    float d=std::fmod(target-current+540.0f,360.0f)-180.0f;
+    return d;
+  }
+  OrientationEstimate make_estimate(std::uint64_t timestamp_ns,float magnitude,
+                                    float dynamic,bool stale=false) const noexcept {
+    OrientationEstimate out{};
+    out.pitch_degrees=fused_pitch_;
+    out.roll_degrees=fused_roll_;
+    out.timestamp_ns=timestamp_ns;
+    out.accelerometer_confidence=accel_confidence_;
+    out.gyroscope_available=gyro_available_ && timestamp_ns>=gyro_timestamp_ns_
+        && timestamp_ns-gyro_timestamp_ns_<=kMaxGyroGapNs;
+    out.gyro_accel_disagreement_degrees=std::max(
+        std::fabs(angle_delta(accel_pitch_,fused_pitch_)),
+        std::fabs(angle_delta(accel_roll_,fused_roll_)));
+    if (stale) {
+      out.quality=OrientationQuality::stale;
+      out.confidence=0.0f;
+      return out;
+    }
+    if (out.gyroscope_available) {
+      const float agreement=std::max(0.0f,1.0f-out.gyro_accel_disagreement_degrees/45.0f);
+      out.confidence=std::min(1.0f,0.65f*accel_confidence_+0.20f*gyro_integrity_+0.15f*agreement);
+      out.quality=(accel_confidence_>0.55f && out.gyro_accel_disagreement_degrees<20.0f)
+          ? OrientationQuality::fused_estimate : OrientationQuality::degraded;
+    } else {
+      out.confidence=0.65f*accel_confidence_;
+      out.quality=accel_confidence_>0.55f ? OrientationQuality::accelerometer_estimate
+                                          : OrientationQuality::degraded;
+    }
+    (void)magnitude; (void)dynamic;
+    return out;
+  }
+
+  bool accel_initialized_{false}, gyro_initialized_{false}, orientation_initialized_{false};
+  bool gyro_available_{false};
+  std::uint64_t accel_timestamp_ns_{0}, gyro_timestamp_ns_{0};
+  float gravity_[3]{0.0f,0.0f,0.0f};
+  float accel_pitch_{0.0f}, accel_roll_{0.0f};
+  float fused_pitch_{0.0f}, fused_roll_{0.0f};
+  float gyro_pitch_{0.0f}, gyro_roll_{0.0f};
+  float accel_confidence_{0.0f}, gyro_integrity_{0.0f};
+};
+
+} // namespace boots::sensors
