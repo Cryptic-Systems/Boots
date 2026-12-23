@@ -33,6 +33,8 @@ int main() {
         "Assistance requested");
 
   SquadEventTimeline::Entry entry{};
+  CHECK(timeline.entry_at(0, 300, entry));
+  CHECK(entry.event.sequence_number == 1);
   CHECK(timeline.find(44, 1, 300, entry));
   CHECK(entry.state == SquadEventTimeline::State::active);
   CHECK(entry.acknowledged_at_ms == 0);
