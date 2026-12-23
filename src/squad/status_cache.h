@@ -25,6 +25,12 @@ class SquadStatusCache {
     WearerStatusMessage message{};
   };
 
+  struct CacheSnapshot {
+    std::size_t fresh_entries{0};
+    std::size_t expired_entries{0};
+    std::uint64_t newest_age_ms{0};
+  };
+
   StoreResult store_admitted(const WearerStatusMessage& message,
                              std::uint64_t now_ms) noexcept {
     if (!has_valid_structure(message) || now_ms == 0)
@@ -65,6 +71,24 @@ class SquadStatusCache {
       if (entry.peer_id == peer_id) return &entry;
     }
     return nullptr;
+  }
+
+  CacheSnapshot summarize(std::uint64_t now_ms) noexcept {
+    CacheSnapshot out{};
+    if (now_ms == 0) return out;
+    for (auto& entry : entries_) {
+      if (!entry.occupied) continue;
+      if (entry.message.observation.expires_at_ms <= now_ms) {
+        entry = Entry{};
+        ++out.expired_entries;
+        continue;
+      }
+      ++out.fresh_entries;
+      const auto created = entry.message.observation.created_at_ms;
+      const auto age = now_ms >= created ? now_ms - created : 0;
+      if (age > out.newest_age_ms) out.newest_age_ms = age;
+    }
+    return out;
   }
 
   std::size_t expire(std::uint64_t now_ms) noexcept {
