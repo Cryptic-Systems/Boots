@@ -42,11 +42,18 @@ struct SessionVerification {
   std::uint64_t expires_at_ms{0};
 };
 
+// Minimal state safe to persist locally: identity, revocation and epoch high-water
+// mark. Live authentication and expiry are intentionally never restored.
+struct PersistentPeerRecord {
+  std::uint64_t peer_id{0};
+  std::uint64_t last_epoch{0};
+  bool revoked{false};
+};
+
 // Fixed-capacity, single-owner peer-session lifecycle. Provisioning is a
 // local administrative action. Establishment accepts only adapter-verified
 // identity and a strictly increasing epoch. No network or key material is
-// stored here. Session state is volatile and is not a production security
-// boundary; durable epochs and key lifecycle require a reviewed adapter.
+// stored here. Persistent records contain no credentials or live sessions.
 class PeerSessionRegistry {
  public:
   static constexpr std::size_t kPeerCapacity = 16;
@@ -179,6 +186,42 @@ class PeerSessionRegistry {
       if (before != PeerSessionState::expired &&
           peer.state == PeerSessionState::expired) ++count;
     }
+    return count;
+  }
+
+  bool persistent_record_at(std::size_t index,
+                            PersistentPeerRecord& out) const noexcept {
+    if (index >= peers_.size() || !peers_[index].used) return false;
+    out.peer_id = peers_[index].peer_id;
+    out.last_epoch = peers_[index].last_epoch;
+    out.revoked = peers_[index].state == PeerSessionState::revoked;
+    return true;
+  }
+
+  // Restore is allowed only into an empty candidate registry. It deliberately
+  // restores peers as PROVISIONED or REVOKED, never AUTHENTICATED.
+  bool restore_persistent_record(const PersistentPeerRecord& record) noexcept {
+    if (record.peer_id == 0) return false;
+    if (find(record.peer_id) != nullptr) return false;
+    for (auto& peer : peers_) {
+      if (!peer.used) {
+        peer.used = true;
+        peer.peer_id = record.peer_id;
+        peer.last_epoch = record.last_epoch;
+        peer.session_epoch = 0;
+        peer.established_at_ms = 0;
+        peer.expires_at_ms = 0;
+        peer.state = record.revoked ? PeerSessionState::revoked
+                                    : PeerSessionState::provisioned;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  std::size_t stored_peer_count() const noexcept {
+    std::size_t count = 0;
+    for (const auto& peer : peers_) if (peer.used) ++count;
     return count;
   }
 
