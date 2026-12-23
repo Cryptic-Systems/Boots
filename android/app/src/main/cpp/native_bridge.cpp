@@ -153,7 +153,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
       observation.unit=boots::sensors::MeasurementUnit::degrees; break;
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
-  const auto result = g_sensors.ingest(observation, now, 60000);
+  const auto result = g_sensors.ingest(observation, now, 120000);
   return to_java(env, result == boots::sensors::IngestResult::accepted
       ? "Physical sensor observation accepted."
       : "Physical sensor observation rejected.");
