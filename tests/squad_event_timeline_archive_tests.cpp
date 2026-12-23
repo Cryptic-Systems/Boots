@@ -44,6 +44,11 @@ int main() {
   CHECK(entry.state == SquadEventTimeline::State::acknowledged);
   CHECK(entry.acknowledged_at_ms == 250);
   CHECK(entry.acknowledging_guardian_id == 77);
+  CHECK(entry.closed_at_ms == 0);
+  CHECK(restored.find(2, 1, 400, entry));
+  CHECK(entry.state == SquadEventTimeline::State::expired);
+
+  // An acknowledged request can be explicitly resolved even after expiry.
   CHECK(source.resolve_assistance(1, 1, 88, 1300) ==
         SquadEventTimeline::Result::stored);
   CHECK(EventTimelineArchiveCodec::capture(source, 1300, 9876, archive));
@@ -52,21 +57,26 @@ int main() {
   CHECK(resolved_restore.find(1, 1, 1300, entry));
   CHECK(entry.state == SquadEventTimeline::State::resolved);
   CHECK(entry.acknowledged_at_ms == 250);
+  CHECK(entry.acknowledging_guardian_id == 77);
   CHECK(entry.closed_at_ms == 1300);
   CHECK(entry.closing_guardian_id == 88);
-  CHECK(entry.closed_at_ms == 0);
-  CHECK(restored.find(2, 1, 400, entry));
-  CHECK(entry.state == SquadEventTimeline::State::expired);
+  CHECK(resolved_restore.summarize(1300).expired == 1);
 
-  // Acknowledgement metadata survives the later expiry transition.
-  CHECK(source.summarize(1200).expired == 2);
-  CHECK(EventTimelineArchiveCodec::capture(source, 1200, 9876, archive));
+  // Acknowledgement metadata survives expiry even when the request remains unresolved.
+  SquadEventTimeline expiry_source;
+  CHECK(expiry_source.record_admitted(make_event(3, 1, 100, 1000), 200) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(expiry_source.acknowledge(3, 1, 77, 250) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(expiry_source.summarize(1200).expired == 1);
+  CHECK(EventTimelineArchiveCodec::capture(expiry_source, 1200, 9876, archive));
   SquadEventTimeline expired_restore;
   CHECK(EventTimelineArchiveCodec::restore(archive, 1200, 9876, expired_restore));
-  CHECK(expired_restore.find(1, 1, 1200, entry));
+  CHECK(expired_restore.find(3, 1, 1200, entry));
   CHECK(entry.state == SquadEventTimeline::State::expired);
   CHECK(entry.acknowledged_at_ms == 250);
   CHECK(entry.acknowledging_guardian_id == 77);
+  CHECK(entry.closed_at_ms == 0);
 
   // Clock-session mismatch, unknown schema, and over-capacity archives fail
   // without mutating the destination timeline.
