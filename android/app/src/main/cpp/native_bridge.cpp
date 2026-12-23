@@ -405,7 +405,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeExportTimeline(
     return to_java(env, "");
   std::ostringstream output;
   output << archive.version << ' ' << archive.clock_session_marker << ' '
-         << archive.entry_count << ' ' << archive.dropped_oldest << '\\n';
+         << archive.entry_count << ' ' << archive.dropped_oldest << '\n';
   output << std::setprecision(9);
   for (std::size_t i = 0; i < archive.entry_count; ++i) {
     const auto& entry = archive.entries[i];
@@ -421,7 +421,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeExportTimeline(
            << static_cast<unsigned>(event.value_unit) << ' ' << event.value << ' '
            << static_cast<unsigned>(entry.state) << ' '
            << entry.acknowledged_at_ms << ' '
-           << entry.acknowledging_guardian_id << '\\n';
+           << entry.acknowledging_guardian_id << '\n';
   }
   return to_java(env, output.str());
 }
