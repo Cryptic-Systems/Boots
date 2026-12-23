@@ -335,7 +335,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 String tilt = nativeEstimateTilt(event.values[0], event.values[1], event.values[2],
                         event.timestamp);
                 display = String.format(Locale.US,
-                        "movement %.2f m/s² (raw total %.2f m/s²)\\n%s", linearMagnitude, rawMagnitude, tilt);
+                        "movement %.2f m/s² (raw total %.2f m/s²)\n%s", linearMagnitude, rawMagnitude, tilt);
                 break;
             }
             case Sensor.TYPE_GYROSCOPE:
