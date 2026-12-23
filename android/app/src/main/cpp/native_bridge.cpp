@@ -635,7 +635,9 @@ Java_com_crypticsystems_boots_MainActivity_nativePeerStateSnapshot(
         " · " + (record.revoked ? "REVOKED" : "PROVISIONED") +
         " · last epoch " + std::to_string(record.last_epoch);
   }
-  if (g_peer_sessions.stored_peer_count() == 0) output.push_back(static_cast<char>(10));
-  output += "No local peer records.";
+  if (g_peer_sessions.stored_peer_count() == 0) {
+    output.push_back(static_cast<char>(10));
+    output += "No local peer records.";
+  }
   return to_java(env, output);
 }
