@@ -11,12 +11,20 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.AtomicFile;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,9 +72,76 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeRequestAssistance(long nowMs);
     private static native String nativeAcknowledge(long nowMs);
     private static native String nativeTimelineSnapshot(long nowMs);
+    private static native String nativeExportTimeline(long nowMs, long sessionMarker);
+    private static native String nativeRestoreTimeline(String archive, long nowMs, long sessionMarker);
     private static native String nativeAcknowledgeTimeline(long sequence, long nowMs);
 
     private long now() { return SystemClock.elapsedRealtime(); }
+
+    private long bootSessionMarker() {
+        try {
+            int bootCount = Settings.Global.getInt(
+                    getContentResolver(), Settings.Global.BOOT_COUNT);
+            return bootCount < 0 ? 0L : ((long) bootCount) + 1L;
+        } catch (Settings.SettingNotFoundException | SecurityException unavailable) {
+            return 0L;
+        }
+    }
+
+    private AtomicFile timelineArchiveFile() {
+        return new AtomicFile(new File(getFilesDir(), "local-event-timeline-v1.archive"));
+    }
+
+    private void restoreTimeline() {
+        AtomicFile archiveFile = timelineArchiveFile();
+        File base = archiveFile.getBaseFile();
+        if (!base.exists()) return;
+        long marker = bootSessionMarker();
+        if (marker == 0L || base.length() <= 0L || base.length() > 65536L) {
+            archiveFile.delete();
+            return;
+        }
+        try (FileInputStream input = archiveFile.openRead();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > 65536) {
+                    archiveFile.delete();
+                    return;
+                }
+                output.write(buffer, 0, count);
+            }
+            String serialized = new String(output.toByteArray(), StandardCharsets.UTF_8);
+            String result = nativeRestoreTimeline(serialized, now(), marker);
+            if (result == null || !result.startsWith("Timeline archive restored")) {
+                archiveFile.delete();
+                return;
+            }
+        } catch (IOException failure) {
+            // Keep the local guardian running; a later successful save may replace this archive.
+        }
+    }
+
+    private void persistTimeline() {
+        long marker = bootSessionMarker();
+        if (marker == 0L) return; // Fail closed: never persist timestamps without a reboot-stable session ID.
+        String serialized = nativeExportTimeline(now(), marker);
+        if (serialized == null || serialized.isEmpty()) return;
+        AtomicFile archiveFile = timelineArchiveFile();
+        FileOutputStream output = null;
+        try {
+            output = archiveFile.startWrite();
+            output.write(serialized.getBytes(StandardCharsets.UTF_8));
+            archiveFile.finishWrite(output);
+        } catch (IOException failure) {
+            if (output != null) archiveFile.failWrite(output);
+            if (feedback != null)
+                feedback.setText("Local timeline save failed; current in-memory history remains available.");
+        }
+    }
 
     private void refresh(String message) {
         status.setText(nativeStatus(now()));
@@ -265,6 +340,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if ("ACTIVE".equals(fields[1])) {
                 addButton(card, "Acknowledge locally", () -> {
                     refresh(nativeAcknowledgeTimeline(sequence, now()));
+                    persistTimeline();
                     renderTimeline();
                 });
             }
@@ -288,6 +364,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         super.onCreate(state);
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         discoverSensors();
+        restoreTimeline();
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
@@ -347,10 +424,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 refresh(nativeSubmitMotion(0.35f, now())));
         addButton(root, "Create assistance request", () -> {
             refresh(nativeRequestAssistance(now()));
+            persistTimeline();
             renderTimeline();
         });
-        addButton(root, "Acknowledge latest event", () ->
-                refresh(nativeAcknowledge(now())));
+        addButton(root, "Acknowledge latest event", () -> {
+            refresh(nativeAcknowledge(now()));
+            persistTimeline();
+            renderTimeline();
+        });
         addButton(root, "Refresh local status", () -> refresh("Status refreshed."));
         renderSensorInfo();
         setContentView(scroll);
@@ -389,6 +470,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override
     protected void onPause() {
+        persistTimeline();
         dashboardHandler.removeCallbacks(dashboardTicker);
         dashboardHandler.removeCallbacks(timelineTicker);
         if (sensorManager != null) sensorManager.unregisterListener(this);
