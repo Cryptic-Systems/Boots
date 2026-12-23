@@ -210,9 +210,13 @@ class AdaptiveOrientationEstimator {
       out.heading_degrees=rotation_heading_;
       out.platform_confidence=rotation_confidence_;
       out.platform_source=rotation_source_;
-      out.platform_disagreement_degrees=std::max(
-          std::fabs(angle_delta(rotation_pitch_,fused_pitch_)),
-          std::fabs(angle_delta(rotation_roll_,fused_roll_)));
+      const bool accel_fresh=accel_initialized_ && timestamp_ns>=accel_timestamp_ns_
+          && timestamp_ns-accel_timestamp_ns_<=kMaxAccelGapNs;
+      if (accel_fresh && orientation_initialized_) {
+        out.platform_disagreement_degrees=std::max(
+            std::fabs(angle_delta(rotation_pitch_,fused_pitch_)),
+            std::fabs(angle_delta(rotation_roll_,fused_roll_)));
+      }
     }
     out.gyroscope_available=gyro_available_ && timestamp_ns>=gyro_timestamp_ns_
         && timestamp_ns-gyro_timestamp_ns_<=kMaxGyroGapNs;
