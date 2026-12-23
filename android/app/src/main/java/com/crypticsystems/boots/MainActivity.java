@@ -414,7 +414,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(timelineHeading);
 
         TextView timelineNotice = new TextView(this);
-        timelineNotice.setText("This timeline currently displays locally generated test events only. Squad transport and remote event delivery are not implemented.");
+        timelineNotice.setText("Local test events are saved privately across app restarts during this device boot. A device reboot clears this test history. Squad transport and remote event delivery are not implemented.");
         timelineNotice.setTextSize(12);
         root.addView(timelineNotice);
         timelineContainer = new LinearLayout(this);
