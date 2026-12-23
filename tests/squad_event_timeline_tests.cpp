@@ -46,6 +46,7 @@ int main() {
   CHECK(entry.state == SquadEventTimeline::State::acknowledged);
   CHECK(entry.acknowledged_at_ms == 400);
   CHECK(entry.acknowledging_guardian_id == 900);
+  CHECK(entry.closed_at_ms == 0);
 
   auto snapshot = timeline.summarize(500);
   CHECK(snapshot.retained == 1);
@@ -60,6 +61,25 @@ int main() {
   CHECK(entry.acknowledged_at_ms == 400); // Local acknowledgement audit survives expiry.
   snapshot = timeline.summarize(1000);
   CHECK(snapshot.expired == 1 && snapshot.retained == 1);
+  CHECK(timeline.resolve_assistance(44, 1, 901, 1100) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(timeline.find(44, 1, 1100, entry));
+  CHECK(entry.state == SquadEventTimeline::State::resolved);
+  CHECK(entry.acknowledged_at_ms == 400);
+  CHECK(entry.closed_at_ms == 1100);
+  CHECK(entry.closing_guardian_id == 901);
+  CHECK(timeline.resolve_assistance(44, 1, 901, 1200) ==
+        SquadEventTimeline::Result::already_closed);
+
+  SquadEventTimeline cancelled;
+  CHECK(cancelled.record_admitted(make_assistance(46, 1, 100, 500), 200) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(cancelled.cancel_assistance(46, 1, 902, 250) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(cancelled.find(46, 1, 600, entry));
+  CHECK(entry.state == SquadEventTimeline::State::cancelled);
+  CHECK(entry.closed_at_ms == 250);
+  CHECK(cancelled.summarize(600).cancelled == 1);
 
   CHECK(timeline.acknowledge(0, 1, 900, 500) ==
         SquadEventTimeline::Result::invalid_acknowledgement);
