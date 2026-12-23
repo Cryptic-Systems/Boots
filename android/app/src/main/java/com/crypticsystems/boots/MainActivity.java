@@ -325,7 +325,22 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         feedback = new TextView(this);
         feedback.setTextSize(14);
-        root.addView(feedback);\n\n        TextView timelineHeading = new TextView(this);\n        timelineHeading.setText("LOCAL EVENT TIMELINE · FIELD TEST");\n        timelineHeading.setTextSize(18);\n        timelineHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);\n        timelineHeading.setPadding(0, dp(20), 0, dp(8));\n        root.addView(timelineHeading);\n\n        TextView timelineNotice = new TextView(this);\n        timelineNotice.setText("This timeline currently displays locally generated test events only. Squad transport and remote event delivery are not implemented.");\n        timelineNotice.setTextSize(12);\n        root.addView(timelineNotice);\n        timelineContainer = new LinearLayout(this);\n        timelineContainer.setOrientation(LinearLayout.VERTICAL);\n        root.addView(timelineContainer);
+        root.addView(feedback);
+
+        TextView timelineHeading = new TextView(this);
+        timelineHeading.setText("LOCAL EVENT TIMELINE · FIELD TEST");
+        timelineHeading.setTextSize(18);
+        timelineHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        timelineHeading.setPadding(0, dp(20), 0, dp(8));
+        root.addView(timelineHeading);
+
+        TextView timelineNotice = new TextView(this);
+        timelineNotice.setText("This timeline currently displays locally generated test events only. Squad transport and remote event delivery are not implemented.");
+        timelineNotice.setTextSize(12);
+        root.addView(timelineNotice);
+        timelineContainer = new LinearLayout(this);
+        timelineContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(timelineContainer);
 
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
