@@ -49,6 +49,10 @@ if(BUILD_TESTING)
     target_link_libraries(boots_squad_admission_gate_tests PRIVATE boots_core)
     add_test(NAME boots_squad_admission_gate_tests COMMAND boots_squad_admission_gate_tests)
 
+    add_executable(boots_squad_peer_session_tests tests/squad_peer_session_tests.cpp)
+    target_link_libraries(boots_squad_peer_session_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_peer_session_tests COMMAND boots_squad_peer_session_tests)
+
     add_executable(boots_squad_status_cache_tests tests/squad_status_cache_tests.cpp)
     target_link_libraries(boots_squad_status_cache_tests PRIVATE boots_core)
     add_test(NAME boots_squad_status_cache_tests COMMAND boots_squad_status_cache_tests)

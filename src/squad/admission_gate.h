@@ -25,8 +25,8 @@ enum class AdmissionResult : std::uint8_t {
 // Fixed-storage, single-owner gate. The adapter must provide verified
 // authentication and message-specific authorization; this class implements
 // neither cryptography nor transport. Peers are provisioned locally only.
-// Replay high-water marks are volatile: production must persist them securely
-// or bind them to a fresh authenticated session epoch across restarts.
+// Replay high-water marks are volatile and must be rebound to a fresh,
+// authenticated session epoch after process restart.
 class SquadAdmissionGate {
  public:
   static constexpr std::size_t kPeerCapacity = 16;
@@ -57,6 +57,19 @@ class SquadAdmissionGate {
       }
     }
     return false;
+  }
+
+  // Call only after a separate session registry accepts a strictly newer,
+  // adapter-authenticated session epoch. This clears volatile message replay
+  // windows without changing the local peer allowlist.
+  bool reset_peer_replay_state(std::uint64_t peer_id) noexcept {
+    PeerState* peer = find_peer(peer_id);
+    if (peer == nullptr) return false;
+    peer->last_sequence = 0;
+    peer->last_receive_ms = 0;
+    peer->last_event_sequence = 0;
+    peer->last_event_receive_ms = 0;
+    return true;
   }
 
   AdmissionResult admit(const AdvisoryEvent& event,
