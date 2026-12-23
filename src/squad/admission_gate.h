@@ -8,9 +8,6 @@
 
 namespace boots::squad {
 
-// This gate consumes transport security decisions; it does not implement
-// cryptography. The adapter must set these flags only after verifying the
-// authenticated session identity and its least-privilege message permission.
 struct TransportVerification {
   bool authentication_verified{false};
   bool authorization_verified{false};
@@ -19,26 +16,16 @@ struct TransportVerification {
 };
 
 enum class AdmissionResult : std::uint8_t {
-  accepted = 0,
-  invalid_message,
-  unauthenticated,
-  unauthorized,
-  identity_mismatch,
-  unknown_peer,
-  oversized,
-  future_timestamp,
-  expired,
-  excessive_lifetime,
-  replay_or_out_of_order,
-  rate_limited,
-  clock_regression
+  accepted = 0, invalid_message, unauthenticated, unauthorized,
+  identity_mismatch, unknown_peer, oversized, future_timestamp, expired,
+  excessive_lifetime, replay_or_out_of_order, rate_limited, clock_regression
 };
 
-// Fixed-storage, single-owner admission gate. The peer allowlist must be
-// provisioned locally; a network message can never add or authorize a peer.
-// Sequence high-water marks are in-memory: a production adapter must persist
-// them securely (or establish a fresh authenticated session epoch) across
-// process/device restarts before accepting messages after reboot.
+// Fixed-storage, single-owner gate. The adapter must provide verified
+// authentication and message-specific authorization; this class implements
+// neither cryptography nor transport. Peers are provisioned locally only.
+// Replay high-water marks are volatile: production must persist them securely
+// or bind them to a fresh authenticated session epoch across restarts.
 class SquadAdmissionGate {
  public:
   static constexpr std::size_t kPeerCapacity = 16;
@@ -49,9 +36,8 @@ class SquadAdmissionGate {
 
   AdmissionResult authorize_peer(std::uint64_t peer_id) noexcept {
     if (peer_id == 0) return AdmissionResult::invalid_message;
-    for (const auto& peer : peers_) {
+    for (const auto& peer : peers_)
       if (peer.used && peer.peer_id == peer_id) return AdmissionResult::accepted;
-    }
     for (auto& peer : peers_) {
       if (!peer.used) {
         peer.used = true;
@@ -77,10 +63,8 @@ class SquadAdmissionGate {
                         std::uint64_t receiver_now_ms) noexcept {
     if (!has_valid_structure(message) || receiver_now_ms == 0)
       return AdmissionResult::invalid_message;
-    if (!transport.authentication_verified)
-      return AdmissionResult::unauthenticated;
-    if (!transport.authorization_verified)
-      return AdmissionResult::unauthorized;
+    if (!transport.authentication_verified) return AdmissionResult::unauthenticated;
+    if (!transport.authorization_verified) return AdmissionResult::unauthorized;
     if (transport.authenticated_peer_id == 0 ||
         transport.authenticated_peer_id != message.pseudonymous_sender_id)
       return AdmissionResult::identity_mismatch;
@@ -91,22 +75,20 @@ class SquadAdmissionGate {
     PeerState* peer = find_peer(transport.authenticated_peer_id);
     if (peer == nullptr) return AdmissionResult::unknown_peer;
 
-    if (message.observation.created_at_ms >
-        receiver_now_ms + kMaximumClockSkewMs)
+    const auto created = message.observation.created_at_ms;
+    const auto expires = message.observation.expires_at_ms;
+    if (created > receiver_now_ms &&
+        created - receiver_now_ms > kMaximumClockSkewMs)
       return AdmissionResult::future_timestamp;
-    if (message.observation.expires_at_ms <= receiver_now_ms)
-      return AdmissionResult::expired;
-    if (message.observation.expires_at_ms -
-            message.observation.created_at_ms >
-        kMaximumMessageLifetimeMs)
+    if (expires <= receiver_now_ms) return AdmissionResult::expired;
+    if (expires - created > kMaximumMessageLifetimeMs)
       return AdmissionResult::excessive_lifetime;
     if (message.observation.sequence_number <= peer->last_sequence)
       return AdmissionResult::replay_or_out_of_order;
     if (peer->last_receive_ms != 0) {
       if (receiver_now_ms < peer->last_receive_ms)
         return AdmissionResult::clock_regression;
-      if (receiver_now_ms - peer->last_receive_ms <
-          kMinimumReceiveIntervalMs)
+      if (receiver_now_ms - peer->last_receive_ms < kMinimumReceiveIntervalMs)
         return AdmissionResult::rate_limited;
     }
 
@@ -124,9 +106,8 @@ class SquadAdmissionGate {
   };
 
   PeerState* find_peer(std::uint64_t peer_id) noexcept {
-    for (auto& peer : peers_) {
+    for (auto& peer : peers_)
       if (peer.used && peer.peer_id == peer_id) return &peer;
-    }
     return nullptr;
   }
 
