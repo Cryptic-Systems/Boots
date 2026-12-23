@@ -53,6 +53,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
+    private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampMs);
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
@@ -330,8 +331,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 float linearMagnitude = linearAccelerationMagnitude(event);
                 value = Math.min(1.0f, linearMagnitude / 20.0f);
                 kind = 1;
+                String tilt = nativeEstimateTilt(event.values[0], event.values[1], event.values[2],
+                        event.timestamp / 1_000_000L);
                 display = String.format(Locale.US,
-                        "movement %.2f m/s² (raw total %.2f m/s²)", linearMagnitude, rawMagnitude);
+                        "movement %.2f m/s² (raw total %.2f m/s²)\\n%s", linearMagnitude, rawMagnitude, tilt);
                 break;
             }
             case Sensor.TYPE_GYROSCOPE:
