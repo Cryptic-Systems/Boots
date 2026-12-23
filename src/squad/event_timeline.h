@@ -120,6 +120,15 @@ class SquadEventTimeline {
     return out;
   }
 
+  bool entry_at(std::size_t index, std::uint64_t now_ms,
+                Entry& out) noexcept {
+    if (index >= kCapacity || now_ms == 0 || !entries_[index].occupied)
+      return false;
+    refresh_expiry(entries_[index], now_ms);
+    out = entries_[index];
+    return true;
+  }
+
   std::size_t size() const noexcept {
     std::size_t count = 0;
     for (const auto& entry : entries_) if (entry.occupied) ++count;
