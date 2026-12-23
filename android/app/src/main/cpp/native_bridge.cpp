@@ -73,7 +73,12 @@ Java_com_crypticsystems_boots_MainActivity_nativeEstimateTilt(JNIEnv* env, jclas
   return to_java(env, buffer);
 }
 
-extern "C" JNIEXPORT void JNICALL\nJava_com_crypticsystems_boots_MainActivity_nativeResetOrientation(JNIEnv*, jclass) {\n  g_orientation_estimator.reset();\n}\n\nextern "C" JNIEXPORT jstring JNICALL\nJava_com_crypticsystems_boots_MainActivity_nativeUpdateGyroscope(JNIEnv* env, jclass,
+extern "C" JNIEXPORT void JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeResetOrientation(JNIEnv*, jclass) {
+  g_orientation_estimator.reset();
+}
+
+extern "C" JNIEXPORT jstring JNICALL\nJava_com_crypticsystems_boots_MainActivity_nativeUpdateGyroscope(JNIEnv* env, jclass,
                                                                   jfloat gx, jfloat gy, jfloat gz,
                                                                   jlong event_timestamp_ns) {
   g_orientation_estimator.update_gyroscope(gx, gy, gz,
