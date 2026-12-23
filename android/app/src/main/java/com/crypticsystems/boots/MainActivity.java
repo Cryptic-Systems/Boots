@@ -29,6 +29,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView status;
     private TextView feedback;
     private TextView sensorInfo;
+    private LinearLayout timelineContainer;
     private SensorManager sensorManager;
     private final Handler dashboardHandler = new Handler(Looper.getMainLooper());
     private final Runnable dashboardTicker = new Runnable() {
@@ -62,12 +63,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
     private static native String nativeAcknowledge(long nowMs);
+    private static native String nativeTimelineSnapshot(long nowMs);
+    private static native String nativeAcknowledgeTimeline(long sequence, long nowMs);
 
     private long now() { return SystemClock.elapsedRealtime(); }
 
     private void refresh(String message) {
         status.setText(nativeStatus(now()));
         if (message != null) feedback.setText(message);
+        renderTimeline();
     }
 
     private Button action(String label, Runnable task) {
@@ -246,7 +250,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         feedback = new TextView(this);
         feedback.setTextSize(14);
-        root.addView(feedback);
+        root.addView(feedback);\n\n        TextView timelineHeading = new TextView(this);\n        timelineHeading.setText("LOCAL EVENT TIMELINE · FIELD TEST");\n        timelineHeading.setTextSize(18);\n        timelineHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);\n        timelineHeading.setPadding(0, dp(20), 0, dp(8));\n        root.addView(timelineHeading);\n\n        TextView timelineNotice = new TextView(this);\n        timelineNotice.setText("This timeline currently displays locally generated test events only. Squad transport and remote event delivery are not implemented.");\n        timelineNotice.setTextSize(12);\n        root.addView(timelineNotice);\n        timelineContainer = new LinearLayout(this);\n        timelineContainer.setOrientation(LinearLayout.VERTICAL);\n        root.addView(timelineContainer);
 
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
