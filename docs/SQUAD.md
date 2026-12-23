@@ -80,3 +80,14 @@ The squad layer may improve awareness; it must not become a real-time control lo
 
 ## Initial verification
 Tests cover malformed and oversized messages, stale timestamps, replay, duplicate delivery, out-of-order delivery, clock drift, peer loss, reconnect, storage exhaustion, conflicting reports, and compromised-peer attempts to exceed authorization. The admission-gate unit tests cover the currently implemented subset; transport integration and persistent replay defense remain future work.
+
+## 1.2.1 — bounded advisory status cache
+`src/squad/status_cache.h` stores only the latest admitted wearer-status snapshot per peer:
+- Fixed capacity matches the admission gate's 16-peer limit; no dynamic allocation.
+- Repeated updates replace the same peer's snapshot only when the sequence number increases.
+- Expired entries are removed on lookup, explicit expiry sweep, or when storage is needed.
+- Peer revocation clears its cached status.
+- Cache contents are read-only advisory data; this cache is not a command queue and is not wired to a transport.
+- Callers must invoke storage only after the admission gate accepts the message. The cache repeats structural, expiry, and sequence checks as defense in depth.
+
+This is still a transport-independent prototype. It does not provide encryption, authentication, pairing, durable storage, or cross-device exchange.
