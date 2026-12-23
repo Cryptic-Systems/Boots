@@ -9,6 +9,7 @@
 #include "sensors/capability_registry.h"
 #include "squad/event_timeline.h"
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -23,6 +24,8 @@ boots::events::LocalEventLedger g_events;
 boots::squad::SquadEventTimeline g_squad_timeline;
 std::uint64_t g_timeline_sequence = 0;
 constexpr std::uint64_t kLocalGuardianId = 1;
+struct LocalTimelineLink { bool occupied{false}; std::uint64_t sequence{0}; std::uint64_t local_event_id{0}; };
+std::array<LocalTimelineLink, boots::squad::SquadEventTimeline::kCapacity> g_timeline_links{};
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
@@ -234,8 +237,12 @@ Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, 
     advisory.reason_or_channel = static_cast<std::uint8_t>(
         boots::squad::AssistanceReason::assistance_requested);
     const auto timeline_result = g_squad_timeline.record_admitted(advisory, now);
-    if (timeline_result == boots::squad::SquadEventTimeline::Result::stored)
+    if (timeline_result == boots::squad::SquadEventTimeline::Result::stored) {
+      const auto slot = static_cast<std::size_t>(
+          advisory.sequence_number % g_timeline_links.size());
+      g_timeline_links[slot] = {true, advisory.sequence_number, event.event_id};
       return to_java(env, "Local assistance request created and added to the local event timeline (simulation only).");
+    }
     return to_java(env, "Local event created, but timeline entry was rejected.");
   }
   return to_java(env, "Could not create event; ledger may be full.");
@@ -247,8 +254,15 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass
   if (g_active_event_id == 0) return to_java(env, "There is no event to acknowledge.");
   const auto result = g_events.acknowledge(g_active_event_id, now);
   if (result == boots::events::AcknowledgeResult::acknowledged) {
+    for (auto& link : g_timeline_links) {
+      if (!link.occupied || link.local_event_id != g_active_event_id) continue;
+      g_squad_timeline.acknowledge(kLocalGuardianId, link.sequence,
+          kLocalGuardianId, now);
+      link.occupied = false;
+      break;
+    }
     g_active_event_id = 0;
-    return to_java(env, "Event acknowledged locally.");
+    return to_java(env, "Event acknowledged locally; matching timeline entry updated.");
   }
   return to_java(env, "Event could not be acknowledged (possibly expired).");
 }
@@ -357,8 +371,19 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledgeTimeline(
       kLocalGuardianId, static_cast<std::uint64_t>(sequence),
       kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
   using Result = boots::squad::SquadEventTimeline::Result;
-  if (result == Result::stored)
+  if (result == Result::stored) {
+    for (auto& link : g_timeline_links) {
+      if (!link.occupied || link.sequence != static_cast<std::uint64_t>(sequence))
+        continue;
+      const auto local_result = g_events.acknowledge(
+          link.local_event_id, static_cast<std::uint64_t>(supplied_now));
+      if (local_result == boots::events::AcknowledgeResult::acknowledged &&
+          g_active_event_id == link.local_event_id) g_active_event_id = 0;
+      link.occupied = false;
+      break;
+    }
     return to_java(env, "Timeline entry acknowledged locally. This does not resolve the request.");
+  }
   if (result == Result::expired)
     return to_java(env, "This event has expired and can no longer be acknowledged.");
   if (result == Result::already_acknowledged)
