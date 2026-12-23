@@ -12,12 +12,12 @@ No local development environment is required.
 
 The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
-## Physical sensor checks (0.8.0)
+## Physical sensor checks (0.8.0 adaptive orientation)
 
 The app discovers supported Android sensors and shows a capability dashboard for all monitored types. Each entry distinguishes unsupported, available-but-waiting, fresh, stale, and listener-inactive states. It also displays last-sample age, Android-reported accuracy when available, maximum range (manufacturer/vendor labels are intentionally omitted from the dashboard), and latest reading. Missing sensors are optional and do not block operation. Freshness is only a software heartbeat; it is not a calibration or accuracy guarantee.
 
-- **Accelerometer:** Boots retains gravity-compensated movement and raw acceleration magnitude, and independently estimates pitch/roll from a low-pass gravity vector. Tilt is labelled VALID only when acceleration remains gravity-like and the dynamic residual is low. During abrupt movement, a large acceleration residual, implausible magnitude or sensor gap, tilt is marked unreliable/unavailable/reacquiring rather than presenting a confident angle. A steady phone at constant velocity is suitable for gravity-based tilt; sustained acceleration can fool a simple accelerometer, so this is an estimate, not proof of body posture.
-- **Gyroscope:** angular-velocity magnitude in rad/s, if present.
+- **Accelerometer:** Boots always attempts a pitch/roll estimate from the low-pass gravity vector when readings are plausible. Accelerometer-only devices show an explicitly labelled estimate with lower confidence. Dynamic movement does not hide the angle; it changes the quality to DEGRADED and reduces confidence. A steady phone at constant velocity is suitable for gravity-based tilt, but sustained acceleration can fool an accelerometer.
+- **Gyroscope:** angular-velocity samples are integrated for short-term tilt tracking; the accelerometer corrects accumulated gyro drift. When both are fresh, Boots shows `ACCEL + GYRO FUSED`, confidence and disagreement. Gyroscopes are not universally more accurate: they respond well to rotation but drift, while accelerometers provide a gravity reference but are disturbed by linear acceleration.
 - **Linear acceleration:** Android fused vector magnitude in m/s², if present; distinct from the existing gravity-compensated fallback.
 - **Gravity:** Android gravity-vector magnitude in m/s², if present; normally near 9.8 m/s² on Earth.
 - **Orientation:** heading, pitch and roll from rotation-vector sensors. Heading is magnetic rather than true-north referenced; calibration and nearby magnetic interference affect it. Geomagnetic rotation may be available without a gyroscope.
@@ -38,10 +38,11 @@ The app discovers supported Android sensors and shows a capability dashboard for
 
 1. Put the phone on a stable table for 10 seconds. Movement should settle close to 0 m/s², with small residual noise possible.
 2. Pick it up, translate it briskly, and set it down. The movement value should show clear peaks.
-3. Slowly tilt the phone while keeping its position nearly fixed. Watch gravity tilt pitch/roll and confidence; after the filter settles, the angles should follow the phone. The movement value may show a brief response while the estimate adapts.
-4. Move or shake the phone briskly. Boots should temporarily mark gravity tilt unreliable rather than confidently reporting the transient angle. Stop and hold still; valid tilt should recover after the gravity estimate settles.
-5. Try a sustained gentle acceleration and note that an accelerometer alone cannot always distinguish it from a changed gravity direction. Rotation-vector sensors provide a separate fused orientation estimate when available.
-4. Do not interpret these readings as calibrated body-motion or fall detection.
+3. Slowly tilt the phone while keeping its position nearly fixed. Watch pitch/roll, source label and confidence.
+4. Move or shake the phone briskly. The angle should remain visible but its quality/confidence should degrade; stop and hold still to observe recovery.
+5. If a gyroscope is available, rotate the phone gently and compare the fused estimate with the accelerometer-only estimate. The gyro should track quick rotations while the accelerometer corrects longer-term drift.
+6. A sustained gentle acceleration can still fool an accelerometer; compare source disagreement and confidence rather than treating any angle as certain.
+7. Do not interpret these readings as calibrated body posture or fall detection.
 
 ### Capability dashboard and freshness
 
@@ -59,7 +60,7 @@ The ambient-light listener requests Android's fastest available event delivery w
 - **Acknowledge latest event** should clear the active event count.
 - Wait for motion sensors to stop updating and refresh. The status may become `DEGRADED`; stable on-change environmental readings should not expire after only five seconds.
 
-No network or squad sharing is implemented. Gravity tilt is only an orientation clue; it does not detect falls, incapacitation, threats, injuries or medical conditions. Chest mounting, sensor alignment and device movement introduce uncertainty. It is not a protective device, medical monitor, emergency service or field-ready system.
+No network or squad sharing is implemented. Orientation is an estimate, not proof of body posture, fall or incapacitation. Agreement between accelerometer and gyroscope can improve orientation confidence, but they may share the same device, mount and failure conditions; it is not independent proof of a person's condition. Lack of movement can also mean rest, concealment, device removal or sensor failure. Boots must not label a person incapacitated from silence or stillness alone. Any future welfare alert should say that no expected movement was observed and request a human check, not make a medical determination. Chest mounting, alignment and device movement introduce uncertainty. This prototype is not a protective device, medical monitor, emergency service or field-ready system.
 
 ## Send test feedback
 
