@@ -18,7 +18,6 @@ boots::sensors::AdaptiveOrientationEstimator g_orientation_estimator;
 boots::guardian::WearerStateEstimator g_wearer_state;
 boots::guardian::ContextualAwareness g_contextual_awareness;
 boots::sensors::SensorCapabilityRegistry g_capabilities;
-bool g_accelerometer_capability_registered = false;
 boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
@@ -29,6 +28,36 @@ std::uint64_t g_active_event_id = 0;
 
 jstring to_java(JNIEnv* env, const std::string& value) {
   return env->NewStringUTF(value.c_str());
+}
+
+void record_capability_for_sample(int sensor_kind, std::uint64_t timestamp_ms) {
+  using boots::sensors::CapabilityKind;
+  std::uint32_t sensor_id = 0;
+  CapabilityKind capability_kind = CapabilityKind::accelerometer;
+  switch (sensor_kind) {
+    case 1: sensor_id = 10; capability_kind = CapabilityKind::accelerometer; break;
+    case 2: sensor_id = 11; capability_kind = CapabilityKind::gyroscope; break;
+    case 3: sensor_id = 12; capability_kind = CapabilityKind::magnetometer; break;
+    case 4: sensor_id = 13; capability_kind = CapabilityKind::barometer; break;
+    case 5: sensor_id = 14; capability_kind = CapabilityKind::ambient_light; break;
+    case 6: sensor_id = 15; capability_kind = CapabilityKind::proximity; break;
+    case 7: sensor_id = 16; capability_kind = CapabilityKind::ambient_temperature; break;
+    case 8: sensor_id = 17; capability_kind = CapabilityKind::relative_humidity; break;
+    case 11: sensor_id = 20; capability_kind = CapabilityKind::rotation_vector; break;
+    default: return; // Virtual linear-acceleration/gravity channels are not separate hardware capabilities.
+  }
+  static bool registered[32]{};
+  if (!registered[sensor_id]) {
+    boots::sensors::SensorCapability capability{};
+    capability.sensor_id = sensor_id;
+    capability.source_id = 1;
+    capability.kind = capability_kind;
+    capability.state = boots::sensors::CapabilityState::available;
+    if (g_capabilities.register_sensor(capability) != boots::sensors::CapabilityResult::accepted)
+      return;
+    registered[sensor_id] = true;
+  }
+  g_capabilities.record_sample(sensor_id, timestamp_ms);
 }
 
 std::string state_name(boots::guardian::OperatingState state) {
@@ -262,19 +291,12 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
   const auto result = g_sensors.ingest(observation, now, 120000);
-  if (result == boots::sensors::IngestResult::accepted && sensor_kind == 1) {
-    if (!g_accelerometer_capability_registered) {
-      boots::sensors::SensorCapability capability{};
-      capability.sensor_id = 10;
-      capability.source_id = 1;
-      capability.kind = boots::sensors::CapabilityKind::accelerometer;
-      capability.state = boots::sensors::CapabilityState::available;
-      g_capabilities.register_sensor(capability);
-      g_accelerometer_capability_registered = true;
+  if (result == boots::sensors::IngestResult::accepted) {
+    record_capability_for_sample(sensor_kind, static_cast<std::uint64_t>(event_timestamp_ms));
+    if (sensor_kind == 1) {
+      g_wearer_state.ingest_motion(value, observation.confidence,
+          static_cast<std::uint64_t>(event_timestamp_ms));
     }
-    g_capabilities.record_sample(10, static_cast<std::uint64_t>(event_timestamp_ms));
-    g_wearer_state.ingest_motion(value, observation.confidence,
-        static_cast<std::uint64_t>(event_timestamp_ms));
   }
   return to_java(env, result == boots::sensors::IngestResult::accepted
       ? "Physical sensor observation accepted."
