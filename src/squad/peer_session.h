@@ -130,14 +130,26 @@ class PeerSessionRegistry {
     return PeerSessionResult::accepted;
   }
 
-  PeerSessionState state(std::uint64_t peer_id,
-                         std::uint64_t now_ms) noexcept {
-    if (advance_clock(now_ms) != PeerSessionResult::accepted)
-      return PeerSessionState::unprovisioned;
+  PeerSessionResult query_state(std::uint64_t peer_id, std::uint64_t now_ms,
+                                 PeerSessionState& out_state) noexcept {
+    const auto clock = advance_clock(now_ms);
+    if (clock != PeerSessionResult::accepted) return clock;
     Peer* peer = find(peer_id);
-    if (peer == nullptr) return PeerSessionState::unprovisioned;
+    if (peer == nullptr) {
+      out_state = PeerSessionState::unprovisioned;
+      return PeerSessionResult::accepted;
+    }
     refresh(*peer, now_ms);
-    return peer->state;
+    out_state = peer->state;
+    return PeerSessionResult::accepted;
+  }
+
+  // Convenience query. Use query_state when callers must distinguish an
+  // unknown peer from a clock error.
+  PeerSessionState state(std::uint64_t peer_id, std::uint64_t now_ms) noexcept {
+    PeerSessionState out = PeerSessionState::unprovisioned;
+    (void)query_state(peer_id, now_ms, out);
+    return out;
   }
 
   bool is_authenticated(std::uint64_t peer_id,
@@ -201,7 +213,8 @@ class PeerSessionRegistry {
   }
 
   static void refresh(Peer& peer, std::uint64_t now_ms) noexcept {
-    if (peer.state == PeerSessionState::authenticated &&
+    if ((peer.state == PeerSessionState::authenticated ||
+         peer.state == PeerSessionState::disconnected) &&
         peer.expires_at_ms <= now_ms) {
       peer.state = PeerSessionState::expired;
       peer.session_epoch = 0;

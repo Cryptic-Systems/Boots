@@ -77,8 +77,20 @@ int main() {
   replay_epoch.session_epoch = 4;
   CHECK(sessions.establish(replay_epoch, 9400) == PeerSessionResult::accepted);
 
-  CHECK(sessions.state(42, 9399) == PeerSessionState::unprovisioned);
+  PeerSessionState rollback_state = PeerSessionState::revoked;
+  CHECK(sessions.query_state(42, 9399, rollback_state) ==
+        PeerSessionResult::clock_regression);
+  CHECK(rollback_state == PeerSessionState::revoked);
   CHECK(sessions.state(42, 9500) == PeerSessionState::authenticated);
+
+  PeerSessionRegistry disconnected_expiry;
+  CHECK(disconnected_expiry.provision_peer(7) == PeerSessionResult::accepted);
+  SessionVerification short_session{true, true, 7, 1, 2000};
+  CHECK(disconnected_expiry.establish(short_session, 1100) ==
+        PeerSessionResult::accepted);
+  CHECK(disconnected_expiry.disconnect(7, 1200) == PeerSessionResult::accepted);
+  CHECK(disconnected_expiry.expire(2000) == 1);
+  CHECK(disconnected_expiry.state(7, 2000) == PeerSessionState::expired);
 
   PeerSessionRegistry bounded;
   for (std::uint64_t id = 1; id <= PeerSessionRegistry::kPeerCapacity; ++id)
