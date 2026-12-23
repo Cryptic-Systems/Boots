@@ -19,9 +19,15 @@ int main() {
   first.status = WearerStatus::okay;
   assert(cache.store_admitted(first, 1100) == SquadStatusCache::StoreResult::stored);
 
+  auto older = first;
+  older.pseudonymous_sender_id = 102;
+  older.observation.created_at_ms = 500;
+  older.observation.expires_at_ms = 6000;
+  assert(cache.store_admitted(older, 1100) == SquadStatusCache::StoreResult::stored);
+
   auto connected = make_context_input(cache, true, 0, 0, 1500);
   assert(connected.transport_available);
-  assert(connected.fresh_advisories == 1);
+  assert(connected.fresh_advisories == 2);
   assert(connected.expired_advisories == 0);
   assert(connected.newest_advisory_age_ms == 500);
 
