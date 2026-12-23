@@ -129,6 +129,44 @@ class SquadEventTimeline {
     return true;
   }
 
+  // Restore one validated record from a local archive. The caller must
+  // first verify that the archive belongs to the current monotonic-clock
+  // session; elapsedRealtime timestamps are not portable across device boots.
+  Result restore_entry(const Entry& restored, std::uint64_t now_ms) noexcept {
+    if (!restored.occupied || now_ms == 0 ||
+        !has_valid_structure(restored.event) ||
+        restored.event.created_at_ms > now_ms ||
+        restored.event.expires_at_ms <= restored.event.created_at_ms)
+      return Result::invalid;
+    if (restored.state != State::active &&
+        restored.state != State::acknowledged &&
+        restored.state != State::expired) return Result::invalid;
+    if (restored.state == State::acknowledged) {
+      if (restored.acknowledged_at_ms < restored.event.created_at_ms ||
+          restored.acknowledged_at_ms > now_ms ||
+          restored.acknowledging_guardian_id == 0)
+        return Result::invalid_acknowledgement;
+    } else if (restored.acknowledged_at_ms != 0 ||
+               restored.acknowledging_guardian_id != 0) {
+      return Result::invalid_acknowledgement;
+    }
+    for (const auto& entry : entries_) {
+      if (entry.occupied &&
+          entry.event.pseudonymous_sender_id == restored.event.pseudonymous_sender_id &&
+          entry.event.sequence_number == restored.event.sequence_number)
+        return Result::duplicate;
+    }
+    Entry* destination = nullptr;
+    for (auto& entry : entries_) {
+      if (!entry.occupied) { destination = &entry; break; }
+    }
+    if (destination == nullptr) return Result::full;
+    *destination = restored;
+    if (destination->event.expires_at_ms <= now_ms)
+      destination->state = State::expired;
+    return Result::stored;
+  }
+
   std::size_t size() const noexcept {
     std::size_t count = 0;
     for (const auto& entry : entries_) if (entry.occupied) ++count;
