@@ -44,6 +44,17 @@ int main() {
   CHECK(entry.state == SquadEventTimeline::State::acknowledged);
   CHECK(entry.acknowledged_at_ms == 250);
   CHECK(entry.acknowledging_guardian_id == 77);
+  CHECK(source.resolve_assistance(1, 1, 88, 1300) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(EventTimelineArchiveCodec::capture(source, 1300, 9876, archive));
+  SquadEventTimeline resolved_restore;
+  CHECK(EventTimelineArchiveCodec::restore(archive, 1300, 9876, resolved_restore));
+  CHECK(resolved_restore.find(1, 1, 1300, entry));
+  CHECK(entry.state == SquadEventTimeline::State::resolved);
+  CHECK(entry.acknowledged_at_ms == 250);
+  CHECK(entry.closed_at_ms == 1300);
+  CHECK(entry.closing_guardian_id == 88);
+  CHECK(entry.closed_at_ms == 0);
   CHECK(restored.find(2, 1, 400, entry));
   CHECK(entry.state == SquadEventTimeline::State::expired);
 
