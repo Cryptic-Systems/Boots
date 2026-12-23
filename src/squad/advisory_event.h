@@ -58,6 +58,8 @@ enum class EventValueUnit : std::uint8_t {
   boolean = 5,
 };
 
+inline constexpr std::uint64_t kMaximumAdvisoryEventLifetimeMs = 24ULL * 60ULL * 60ULL * 1000ULL;
+
 struct AdvisoryEvent {
   std::uint32_t schema_version{1};
   std::uint64_t pseudonymous_sender_id{0};
@@ -81,7 +83,9 @@ inline bool has_valid_structure(const AdvisoryEvent& event) noexcept {
   const auto unit = static_cast<std::uint8_t>(event.value_unit);
   if (event.schema_version != 1 || event.pseudonymous_sender_id == 0 ||
       event.sequence_number == 0 || event.created_at_ms == 0 ||
-      event.expires_at_ms <= event.created_at_ms || event.source_id == 0 ||
+      event.expires_at_ms <= event.created_at_ms ||
+      event.expires_at_ms - event.created_at_ms > kMaximumAdvisoryEventLifetimeMs ||
+      event.source_id == 0 ||
       source < static_cast<std::uint8_t>(EventSourceKind::wearer_input) ||
       source > static_cast<std::uint8_t>(EventSourceKind::equipment_monitor) ||
       kind < static_cast<std::uint8_t>(AdvisoryEventKind::assistance_request) ||
