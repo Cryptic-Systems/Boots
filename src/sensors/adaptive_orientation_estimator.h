@@ -52,6 +52,8 @@ class AdaptiveOrientationEstimator {
     if (orientation_initialized_) {
       gyro_roll_ += gx*dt*57.29577951308232f;
       gyro_pitch_ += gy*dt*57.29577951308232f;
+      fused_roll_=gyro_roll_;
+      fused_pitch_=gyro_pitch_;
     }
     gyro_available_=true;
     gyro_integrity_=std::max(0.0f,std::min(1.0f,1.0f-static_cast<float>(gap)/
