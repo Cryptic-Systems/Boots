@@ -42,6 +42,7 @@ int main() {
   CHECK(local.environmental_channels_present == 3);
   CHECK(local.environmental_channels_fresh == 2);
   CHECK(local.environmental_channels_stale == 1);
+  CHECK(local.water_contact_sample_fresh);
   CHECK(local.water_contact_observed);
   CHECK(local.water_contact_confidence == 0.8f);
   CHECK(local.sensors_available == 1);
