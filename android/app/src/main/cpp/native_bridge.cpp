@@ -4,6 +4,8 @@
 #include "guardian/supervisor.h"
 #include "sensors/observation.h"
 #include "sensors/adaptive_orientation_estimator.h"
+#include "guardian/wearer_state_estimator.h"
+#include "sensors/capability_registry.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -12,6 +14,9 @@
 namespace {
 boots::sensors::LocalStateEstimator g_sensors;
 boots::sensors::AdaptiveOrientationEstimator g_orientation_estimator;
+boots::guardian::WearerStateEstimator g_wearer_state;
+boots::sensors::SensorCapabilityRegistry g_capabilities;
+bool g_accelerometer_capability_registered = false;
 boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
@@ -41,11 +46,27 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
   const auto now = static_cast<std::uint64_t>(supplied_now);
   const auto sensor_snapshot = g_sensors.snapshot(now, 5000);
   const auto status = boots::guardian::evaluate(sensor_snapshot, g_events, now);
+  const auto orientation = g_orientation_estimator.snapshot(now * 1000000ULL);
+  const auto wearer = g_wearer_state.snapshot(now, g_capabilities.snapshot(), orientation);
+  const char* wearer_context = "INITIALIZING";
+  switch (wearer.motion_context) {
+    case boots::guardian::WearerMotionContext::initializing: wearer_context = "INITIALIZING"; break;
+    case boots::guardian::WearerMotionContext::movement_observed: wearer_context = "MOVEMENT OBSERVED"; break;
+    case boots::guardian::WearerMotionContext::no_motion_observed: wearer_context = "NO MOTION OBSERVED"; break;
+    case boots::guardian::WearerMotionContext::sensor_data_unreliable: wearer_context = "SENSOR DATA UNRELIABLE"; break;
+  }
   const auto text = std::string("LOCAL GUARDIAN: ") + state_name(status.state) +
       "\nFresh sensor channels: " + std::to_string(status.fresh_sensor_channels) +
       "\nStale sensor channels: " + std::to_string(status.stale_sensor_channels) +
       "\nActive advisory events: " + std::to_string(status.active_events) +
       "\nAcknowledged events: " + std::to_string(status.acknowledged_events) +
+      "\nWEARER CONTEXT: " + wearer_context +
+      "\nMotion observation duration: " + std::to_string(wearer.observation_duration_ms) + " ms" +
+      "\nNo-motion interval: " + std::to_string(wearer.no_motion_duration_ms) + " ms" +
+      "\nMotion confidence: " + std::to_string(wearer.motion_confidence) +
+      "\nOrientation confidence: " + std::to_string(wearer.orientation_confidence) +
+      "\nHuman verification suggested: " + (wearer.human_verification_suggested ? "YES" : "NO") +
+      "\nStillness is not incapacitation." +
       "\nNetwork required: NO";
   return to_java(env, text);
 }
@@ -225,6 +246,20 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
   const auto result = g_sensors.ingest(observation, now, 120000);
+  if (result == boots::sensors::IngestResult::accepted && sensor_kind == 1) {
+    if (!g_accelerometer_capability_registered) {
+      boots::sensors::SensorCapability capability{};
+      capability.sensor_id = 10;
+      capability.source_id = 1;
+      capability.kind = boots::sensors::CapabilityKind::accelerometer;
+      capability.state = boots::sensors::CapabilityState::available;
+      g_capabilities.register_sensor(capability);
+      g_accelerometer_capability_registered = true;
+    }
+    g_capabilities.record_sample(10, static_cast<std::uint64_t>(event_timestamp_ms));
+    g_wearer_state.ingest_motion(value, observation.confidence,
+        static_cast<std::uint64_t>(event_timestamp_ms));
+  }
   return to_java(env, result == boots::sensors::IngestResult::accepted
       ? "Physical sensor observation accepted."
       : "Physical sensor observation rejected.");
