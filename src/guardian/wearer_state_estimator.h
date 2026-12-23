@@ -12,6 +12,7 @@ namespace boots::guardian {
 enum class WearerMotionContext : std::uint8_t {
   initializing = 0,
   movement_observed,
+  quiet_observed,
   no_motion_observed,
   sensor_data_unreliable
 };
@@ -114,7 +115,7 @@ class WearerStateEstimator {
       out.motion_context = WearerMotionContext::no_motion_observed;
       out.human_verification_suggested = true;
     } else {
-      out.motion_context = WearerMotionContext::movement_observed;
+      out.motion_context = WearerMotionContext::quiet_observed;
     }
     return out;
   }
