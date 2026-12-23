@@ -114,10 +114,27 @@ The Android field-test screen now includes a **LOCAL EVENT TIMELINE** beneath th
 This is a UI/integration test of the timeline contract, not a squad communications test or an operational assistance system.
 
 
-## 1.5.0 — versioned local timeline archive contract (native foundation)
+## 1.5.0 — durable local event timeline
 
-The native core now exposes a fixed-capacity, versioned archive snapshot for the 64-entry timeline. Archive restoration is transactional: malformed records, duplicate identities, unknown versions, over-capacity counts and mismatched clock-session markers are rejected without partially changing the live timeline. Expired records and prior local acknowledgement metadata are retained.
+The Android field-test app now persists the bounded 64-entry local event timeline in app-private storage using Android `AtomicFile`. The native core provides a versioned archive codec and strict validation; the Java shell is a minimal storage adapter. The archive is rewritten after event creation/acknowledgement and when the activity pauses. AtomicFile backup recovery protects the previous complete archive if a write is interrupted.
 
-The archive contract deliberately requires the Android persistence adapter to verify the clock-session marker before restoring monotonic timestamps. Android elapsed-realtime values reset after reboot and must never be interpreted as valid timestamps in a new boot session. A clock-session mismatch means the archive must be discarded rather than extending an old event's lifetime.
+### Verify process-restart persistence
 
-**Important:** this milestone adds and tests the portable native archive contract only. The Android app still keeps its timeline in process memory; durable on-device file/transaction integration is a separate follow-on step and is not yet claimed as implemented. No new data is collected, and no network or squad transport is added.
+1. Install the 1.5.0 APK and open Boots Field Test.
+2. Create at least two assistance requests.
+3. Acknowledge one while it is still active; leave the other active.
+4. Force-stop Boots Field Test through Android Settings (do not clear app data), then reopen it.
+5. Confirm both timeline entries return with their previous states and the acknowledged timestamp.
+6. Wait for the remaining active entry to reach its 60-second expiry. Confirm it becomes EXPIRED while the earlier acknowledgement remains visible.
+7. Create another event and acknowledge it. Confirm the sequence continues rather than colliding with restored entries.
+8. Repeat a force-stop/reopen and confirm the latest state remains.
+
+The archive is private to the app and contains only the bounded local test-event fields already displayed in the timeline. It does not store sensor streams, location, audio, biometrics, account identifiers or squad communications. Android backup is disabled for this prototype.
+
+### Clock and recovery policy
+
+Event timestamps use Android elapsed-realtime milliseconds. A stable Android boot-session marker (`Settings.Global.BOOT_COUNT`) is stored alongside the archive. If the marker is unavailable, differs after a device reboot, or the archive fails schema/record validation, the app fails closed and starts with an empty timeline rather than reviving events with invalid ages. **This milestone preserves history across process/activity restarts within the same device boot; it deliberately does not preserve it across a device reboot.**
+
+Writes use AtomicFile and a 64 KiB read limit. Truncated, oversized, malformed, duplicate, unsupported-version, over-capacity and wrong-session archives are rejected without partially restoring native state. If restoration fails, the invalid archive is discarded; local guardian operation remains available. Storage errors do not block the local guardian, though the latest in-memory changes may not survive a process death if the save itself fails.
+
+This remains a local field-test timeline only. No squad transport, remote event delivery, peer identity verification, operational assistance workflow or protective capability is introduced.
