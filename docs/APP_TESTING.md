@@ -12,15 +12,15 @@ No local development environment is required.
 
 The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
-## Physical sensor checks (0.8.0 adaptive orientation)
+## Physical sensor checks (0.9.0 confidence-aware 3D orientation)
 
 The app discovers supported Android sensors and shows a capability dashboard for all monitored types. Each entry distinguishes unsupported, available-but-waiting, fresh, stale, and listener-inactive states. It also displays last-sample age, Android-reported accuracy when available, maximum range (manufacturer/vendor labels are intentionally omitted from the dashboard), and latest reading. Missing sensors are optional and do not block operation. Freshness is only a software heartbeat; it is not a calibration or accuracy guarantee.
 
 - **Accelerometer:** Boots always attempts a pitch/roll estimate from the low-pass gravity vector when readings are plausible. Accelerometer-only devices show an explicitly labelled estimate with lower confidence. Dynamic movement does not hide the angle; it changes the quality to DEGRADED and reduces confidence. A steady phone at constant velocity is suitable for gravity-based tilt, but sustained acceleration can fool an accelerometer.
-- **Gyroscope:** angular-velocity samples are integrated for short-term tilt tracking; the accelerometer corrects accumulated gyro drift. When both are fresh, Boots shows `ACCEL + GYRO FUSED`, confidence and disagreement. Gyroscopes are not universally more accurate: they respond well to rotation but drift, while accelerometers provide a gravity reference but are disturbed by linear acceleration.
+- **Gyroscope:** angular-velocity samples are integrated for short-term tilt tracking; the accelerometer corrects accumulated gyro drift. When both are fresh, Boots shows `ACCEL + GYRO FUSED`, confidence and disagreement. Gyroscopes are not universally more accurate: they respond well to rotation but drift, while accelerometers provide a gravity reference but are disturbed by linear acceleration. Rotation-vector agreement does not add confidence because Android's fused sensor may reuse the same physical sensors; a large disagreement instead reduces confidence.
 - **Linear acceleration:** Android fused vector magnitude in m/s², if present; distinct from the existing gravity-compensated fallback.
 - **Gravity:** Android gravity-vector magnitude in m/s², if present; normally near 9.8 m/s² on Earth.
-- **Orientation:** heading, pitch and roll from rotation-vector sensors. Heading is magnetic rather than true-north referenced; calibration and nearby magnetic interference affect it. Geomagnetic rotation may be available without a gyroscope.
+- **Orientation (0.9.0):** rotation-vector sensors now feed a native full 3D orientation cross-check and display heading, pitch, roll, source type, source confidence and disagreement with the accelerometer/gyro tilt estimate. The ordinary rotation vector is platform-fused; the geomagnetic rotation vector may work without a gyroscope. Heading is referenced to the device's geomagnetic frame, not guaranteed true north; calibration and nearby magnetic interference affect it. If rotation-vector hardware is absent, accelerometer-only pitch/roll remains available.
 - **Magnetometer:** magnetic-field magnitude in µT, if present.
 - **Barometer:** pressure in hPa, if present.
 - **Ambient light:** illuminance in lux, if present. The sensor is a separate component and may not sit directly behind the front camera lens.
@@ -41,8 +41,10 @@ The app discovers supported Android sensors and shows a capability dashboard for
 3. Slowly tilt the phone while keeping its position nearly fixed. Watch pitch/roll, source label and confidence.
 4. Move or shake the phone briskly. The angle should remain visible but its quality/confidence should degrade; stop and hold still to observe recovery.
 5. If a gyroscope is available, rotate the phone gently and compare the fused estimate with the accelerometer-only estimate. The gyro should track quick rotations while the accelerometer corrects longer-term drift.
-6. A sustained gentle acceleration can still fool an accelerometer; compare source disagreement and confidence rather than treating any angle as certain.
-7. Do not interpret these readings as calibrated body posture or fall detection.
+6. If a rotation-vector sensor is available, rotate the phone through yaw, pitch and roll. Check that its 3D heading/pitch/roll line updates and reports the source confidence and cross-check disagreement. Geomagnetic rotation-vector hardware may be available even without a gyroscope.
+7. If the rotation-vector result strongly disagrees with the accelerometer/gyro tilt, the tilt estimate should be marked DEGRADED and confidence reduced; agreement must not inflate confidence because the sensors may share inputs.
+8. A sustained gentle acceleration can still fool an accelerometer; compare source disagreement and confidence rather than treating any angle as certain.
+9. Do not interpret these readings as calibrated body posture or fall detection.
 
 ### Capability dashboard and freshness
 
