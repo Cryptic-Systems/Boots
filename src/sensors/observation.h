@@ -88,7 +88,6 @@ class LocalStateEstimator {
   static constexpr std::uint64_t freshness_window_for(ObservationKind kind,
                                                         std::uint64_t default_ms) noexcept {
     switch (kind) {
-      case ObservationKind::ambient_illuminance:
       case ObservationKind::proximity:
       case ObservationKind::barometric_pressure:
       case ObservationKind::ambient_temperature:
