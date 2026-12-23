@@ -95,9 +95,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void restoreTimeline() {
         AtomicFile archiveFile = timelineArchiveFile();
         File base = archiveFile.getBaseFile();
-        if (!base.exists()) return;
+        File backup = new File(base.getPath() + ".bak");
+        if (!base.exists() && !backup.exists()) return;
         long marker = bootSessionMarker();
-        if (marker == 0L || base.length() <= 0L || base.length() > 65536L) {
+        if (marker == 0L) {
             archiveFile.delete();
             return;
         }
