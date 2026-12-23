@@ -255,6 +255,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 detail += " · acknowledged locally at monotonic time " + fields[2] + " ms";
             } else if ("EXPIRED".equals(fields[1])) {
                 detail += " · no longer active";
+                if (!"0".equals(fields[2])) {
+                    detail += " · previously acknowledged locally at monotonic time "
+                            + fields[2] + " ms";
+                }
             }
             state.setText(detail + "\nLOCAL TEST EVENT · not received from another guardian");
             state.setTextSize(12);
