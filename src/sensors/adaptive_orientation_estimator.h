@@ -21,6 +21,7 @@ struct OrientationEstimate {
   PlatformOrientationSource platform_source{PlatformOrientationSource::none};
   bool heading_available{false};
   bool platform_orientation_available{false};
+  bool platform_crosscheck_available{false};
   bool gyroscope_available{false};
   std::uint64_t timestamp_ns{0};
   bool has_estimate() const noexcept { return quality!=OrientationQuality::unavailable || platform_orientation_available; }
@@ -213,6 +214,7 @@ class AdaptiveOrientationEstimator {
       const bool accel_fresh=accel_initialized_ && timestamp_ns>=accel_timestamp_ns_
           && timestamp_ns-accel_timestamp_ns_<=kMaxAccelGapNs;
       if (accel_fresh && orientation_initialized_) {
+        out.platform_crosscheck_available=true;
         out.platform_disagreement_degrees=std::max(
             std::fabs(angle_delta(rotation_pitch_,fused_pitch_)),
             std::fabs(angle_delta(rotation_roll_,fused_roll_)));
