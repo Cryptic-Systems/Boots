@@ -14,7 +14,7 @@ The artifact is a temporary CI build retained for 14 days. If the run fails, do 
 
 ## Physical sensor checks (0.6.0)
 
-The app discovers supported Android sensors and shows a capability dashboard for all monitored types. Each entry distinguishes unsupported, available-but-waiting, fresh, stale, and listener-inactive states. It also displays last-sample age, Android-reported accuracy when available, sensor vendor, maximum range, and latest reading. Missing sensors are optional and do not block operation. Freshness is only a software heartbeat; it is not a calibration or accuracy guarantee.
+The app discovers supported Android sensors and shows a capability dashboard for all monitored types. Each entry distinguishes unsupported, available-but-waiting, fresh, stale, and listener-inactive states. It also displays last-sample age, Android-reported accuracy when available, maximum range (manufacturer/vendor labels are intentionally omitted from the dashboard), and latest reading. Missing sensors are optional and do not block operation. Freshness is only a software heartbeat; it is not a calibration or accuracy guarantee.
 
 - **Accelerometer:** the primary movement value is now gravity-compensated linear acceleration in m/s². The raw total magnitude is also shown for comparison. A stationary phone should settle near zero movement; picking it up or shaking it should create visible peaks. A slow tilt may produce only a brief response because tilt alone is orientation, not translation.
 - **Gyroscope:** angular-velocity magnitude in rad/s, if present.
@@ -41,11 +41,11 @@ The app discovers supported Android sensors and shows a capability dashboard for
 3. Slowly tilt the phone while keeping its position nearly fixed. The gravity-compensated movement value may respond briefly, then settle. The raw total should remain around 9.8 m/s².
 4. Do not interpret these readings as calibrated body-motion or fall detection.
 
-### Capability dashboard and freshness\n\nThe dashboard updates as samples arrive. Motion/gravity channels use a 5-second freshness window; orientation and magnetic-field channels use 15 seconds; on-change environmental channels use 60 seconds so stable readings are not incorrectly marked stale. Android accuracy callbacks are displayed separately from freshness. Unsupported sensors remain explicitly listed rather than disappearing from the dashboard.\n\n### Fresh-channel behavior
+### Capability dashboard and freshness\n\nThe dashboard updates as samples arrive. Motion/gravity channels use a 5-second freshness window; orientation and magnetic-field channels use 15 seconds; on-change environmental channels use 120 seconds so stable readings are not incorrectly marked stale. Android accuracy callbacks are displayed separately from freshness. Unsupported sensors remain explicitly listed rather than disappearing from the dashboard.\n\n### Fresh-channel behavior
 
 Accelerometer, gyroscope, linear-acceleration and gravity channels use a short freshness window. Orientation is maintained as its own observation channel. Light, proximity, barometer, temperature and humidity are often Android on-change sensors: they may send no new event while their value is stable. Those channels now retain freshness longer instead of disappearing after five seconds. A missing or unsupported sensor remains optional.
 
-Sampling runs at Android's normal rate while the activity is visible. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
+Sampling runs at Android's normal rate while the activity is visible. On-change sensors report when their measured value changes; unchanged readings are retained rather than treated as new samples. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
 
 ## Existing software-state checks
 
