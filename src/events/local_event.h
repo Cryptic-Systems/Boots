@@ -95,22 +95,25 @@ class LocalEventLedger {
         return PublishResult::duplicate_id;
     }
     Slot* destination = nullptr;
-    Slot* oldest_expired = nullptr;
+    Slot* oldest_reclaimable = nullptr;
     for (auto& slot : slots_) {
       if (!slot.used) {
         destination = &slot;
         break;
       }
-      if (slot.view.status == EventStatus::expired &&
-          (oldest_expired == nullptr ||
-           slot.view.event.expires_at_ms < oldest_expired->view.event.expires_at_ms)) {
-        oldest_expired = &slot;
+      const bool reclaimable = slot.view.status == EventStatus::expired ||
+          slot.view.status == EventStatus::resolved ||
+          slot.view.status == EventStatus::cancelled;
+      if (reclaimable &&
+          (oldest_reclaimable == nullptr ||
+           slot.view.event.expires_at_ms < oldest_reclaimable->view.event.expires_at_ms)) {
+        oldest_reclaimable = &slot;
       }
     }
     // Preserve active and acknowledged events. Reclaim an expired record only
     // when the bounded ledger is full; duplicate suppression is therefore
     // guaranteed for every event still retained in the ledger.
-    if (destination == nullptr) destination = oldest_expired;
+    if (destination == nullptr) destination = oldest_reclaimable;
     if (destination == nullptr) return PublishResult::capacity_exceeded;
     destination->used = true;
     destination->view = EventView{event, EventStatus::active};
