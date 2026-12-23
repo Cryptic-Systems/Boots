@@ -9,7 +9,7 @@ import java.io.IOException;
 
 /** App-private, bounded atomic persistence for minimized squad peer lifecycle state. */
 final class PeerStateStore {
-    static final int MAX_ARCHIVE_BYTES = 288;
+    static final int MAX_ARCHIVE_BYTES = 284;
     private static final int MIN_ARCHIVE_BYTES = 12;
 
     interface NativeCodec {
