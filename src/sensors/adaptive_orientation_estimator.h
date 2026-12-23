@@ -5,7 +5,8 @@
 
 namespace boots::sensors {
 
-enum class OrientationQuality : std::uint8_t { unavailable=0, accelerometer_estimate, fused_estimate, degraded, stale };\nenum class PlatformOrientationSource : std::uint8_t { none=0, rotation_vector, geomagnetic_rotation_vector };
+enum class OrientationQuality : std::uint8_t { unavailable=0, accelerometer_estimate, fused_estimate, degraded, stale };
+enum class PlatformOrientationSource : std::uint8_t { none=0, rotation_vector, geomagnetic_rotation_vector };
 
 struct OrientationEstimate {
   OrientationQuality quality{OrientationQuality::unavailable};
@@ -14,9 +15,15 @@ struct OrientationEstimate {
   float confidence{0.0f};
   float accelerometer_confidence{0.0f};
   float gyro_accel_disagreement_degrees{0.0f};
+  float heading_degrees{0.0f};
+  float platform_confidence{0.0f};
+  float platform_disagreement_degrees{0.0f};
+  PlatformOrientationSource platform_source{PlatformOrientationSource::none};
+  bool heading_available{false};
+  bool platform_orientation_available{false};
   bool gyroscope_available{false};
   std::uint64_t timestamp_ns{0};
-  bool has_estimate() const noexcept { return quality!=OrientationQuality::unavailable; }
+  bool has_estimate() const noexcept { return quality!=OrientationQuality::unavailable || platform_orientation_available; }
   bool high_confidence() const noexcept { return confidence>=0.80f && quality==OrientationQuality::fused_estimate; }
 };
 
@@ -30,7 +37,35 @@ class AdaptiveOrientationEstimator {
   static constexpr std::uint64_t kMaxAccelGapNs=500000000ULL;
   static constexpr std::uint64_t kMaxGyroGapNs=250000000ULL;
 
-  // Android rotation-vector sensors are already platform-fused and may reuse\n  // the same accelerometer/gyro/magnetometer package. Treat them as a correlated\n  // cross-check, never as independent evidence that increases confidence.\n  void update_rotation_vector(float heading,float pitch,float roll,\n                              std::uint64_t timestamp_ns,bool geomagnetic,\n                              int accuracy) noexcept {\n    if (!std::isfinite(heading)||!std::isfinite(pitch)||!std::isfinite(roll)||timestamp_ns==0) return;\n    if (rotation_initialized_ && timestamp_ns<=rotation_timestamp_ns_) return;\n    rotation_initialized_=true;\n    rotation_timestamp_ns_=timestamp_ns;\n    rotation_heading_=wrap_degrees(heading);\n    rotation_pitch_=wrap_degrees(pitch);\n    rotation_roll_=wrap_degrees(roll);\n    rotation_source_=geomagnetic ? PlatformOrientationSource::geomagnetic_rotation_vector\n                                 : PlatformOrientationSource::rotation_vector;\n    const float source_base=geomagnetic ? 0.65f : 0.75f;\n    float accuracy_factor=0.75f;\n    if (accuracy==3) accuracy_factor=1.0f;\n    else if (accuracy==2) accuracy_factor=0.85f;\n    else if (accuracy==1) accuracy_factor=0.60f;\n    else if (accuracy==0) accuracy_factor=0.30f;\n    rotation_confidence_=source_base*accuracy_factor;\n  }\n\n  void update_gyroscope(float gx,float gy,float gz,std::uint64_t timestamp_ns) noexcept {
+  // Android rotation-vector sensors are already platform-fused and may reuse
+  // the same accelerometer/gyro/magnetometer package. Treat them as a correlated
+  // cross-check, never as independent evidence that increases confidence.
+  void update_rotation_vector(float heading,float pitch,float roll,
+                              std::uint64_t timestamp_ns,bool geomagnetic,
+                              int accuracy) noexcept {
+    if (!std::isfinite(heading)||!std::isfinite(pitch)||!std::isfinite(roll)||timestamp_ns==0) return;
+    if (rotation_initialized_ && timestamp_ns<=rotation_timestamp_ns_) return;
+    rotation_initialized_=true;
+    rotation_timestamp_ns_=timestamp_ns;
+    rotation_heading_=wrap_degrees(heading);
+    rotation_pitch_=wrap_degrees(pitch);
+    rotation_roll_=wrap_degrees(roll);
+    rotation_source_=geomagnetic ? PlatformOrientationSource::geomagnetic_rotation_vector
+                                 : PlatformOrientationSource::rotation_vector;
+    const float source_base=geomagnetic ? 0.65f : 0.75f;
+    float accuracy_factor=0.75f;
+    if (accuracy==3) accuracy_factor=1.0f;
+    else if (accuracy==2) accuracy_factor=0.85f;
+    else if (accuracy==1) accuracy_factor=0.60f;
+    else if (accuracy==0) accuracy_factor=0.30f;
+    rotation_confidence_=source_base*accuracy_factor;
+  }
+
+  OrientationEstimate snapshot(std::uint64_t timestamp_ns) const noexcept {
+    return make_estimate(timestamp_ns,0.0f,0.0f);
+  }
+
+  void update_gyroscope(float gx,float gy,float gz,std::uint64_t timestamp_ns) noexcept {
     if (!std::isfinite(gx)||!std::isfinite(gy)||!std::isfinite(gz)||timestamp_ns==0) return;
     if (!gyro_initialized_) {
       gyro_initialized_=true;
@@ -129,7 +164,11 @@ class AdaptiveOrientationEstimator {
   }
 
   void reset() noexcept {
-    accel_initialized_=gyro_initialized_=orientation_initialized_=gyro_available_=false;\n    rotation_initialized_=false;\n    rotation_timestamp_ns_=0;\n    rotation_heading_=rotation_pitch_=rotation_roll_=rotation_confidence_=0.0f;\n    rotation_source_=PlatformOrientationSource::none;
+    accel_initialized_=gyro_initialized_=orientation_initialized_=gyro_available_=false;
+    rotation_initialized_=false;
+    rotation_timestamp_ns_=0;
+    rotation_heading_=rotation_pitch_=rotation_roll_=rotation_confidence_=0.0f;
+    rotation_source_=PlatformOrientationSource::none;
     accel_timestamp_ns_=gyro_timestamp_ns_=0;
     accel_confidence_=gyro_integrity_=0.0f;
     gravity_[0]=gravity_[1]=gravity_[2]=0.0f;
@@ -144,7 +183,12 @@ class AdaptiveOrientationEstimator {
     (void)x;
     return std::atan2(y,z)*57.29577951308232f;
   }
-  static float wrap_degrees(float value) noexcept {\n    float wrapped=std::fmod(value,360.0f);\n    if (wrapped<0.0f) wrapped+=360.0f;\n    return wrapped;\n  }\n  static float angle_delta(float target,float current) noexcept {
+  static float wrap_degrees(float value) noexcept {
+    float wrapped=std::fmod(value,360.0f);
+    if (wrapped<0.0f) wrapped+=360.0f;
+    return wrapped;
+  }
+  static float angle_delta(float target,float current) noexcept {
     float d=std::fmod(target-current+540.0f,360.0f)-180.0f;
     return d;
   }
@@ -154,7 +198,18 @@ class AdaptiveOrientationEstimator {
     out.pitch_degrees=fused_pitch_;
     out.roll_degrees=fused_roll_;
     out.timestamp_ns=timestamp_ns;
-    out.accelerometer_confidence=accel_confidence_;\n    out.platform_orientation_available=rotation_initialized_ && timestamp_ns>=rotation_timestamp_ns_\n        && timestamp_ns-rotation_timestamp_ns_<=2000000000ULL;\n    if (out.platform_orientation_available) {\n      out.heading_available=true;\n      out.heading_degrees=rotation_heading_;\n      out.platform_confidence=rotation_confidence_;\n      out.platform_source=rotation_source_;\n      out.platform_disagreement_degrees=std::max(\n          std::fabs(angle_delta(rotation_pitch_,fused_pitch_)),\n          std::fabs(angle_delta(rotation_roll_,fused_roll_)));\n    }
+    out.accelerometer_confidence=accel_confidence_;
+    out.platform_orientation_available=rotation_initialized_ && timestamp_ns>=rotation_timestamp_ns_
+        && timestamp_ns-rotation_timestamp_ns_<=2000000000ULL;
+    if (out.platform_orientation_available) {
+      out.heading_available=true;
+      out.heading_degrees=rotation_heading_;
+      out.platform_confidence=rotation_confidence_;
+      out.platform_source=rotation_source_;
+      out.platform_disagreement_degrees=std::max(
+          std::fabs(angle_delta(rotation_pitch_,fused_pitch_)),
+          std::fabs(angle_delta(rotation_roll_,fused_roll_)));
+    }
     out.gyroscope_available=gyro_available_ && timestamp_ns>=gyro_timestamp_ns_
         && timestamp_ns-gyro_timestamp_ns_<=kMaxGyroGapNs;
     out.gyro_accel_disagreement_degrees=std::max(
@@ -175,12 +230,22 @@ class AdaptiveOrientationEstimator {
       out.quality=accel_confidence_>0.55f ? OrientationQuality::accelerometer_estimate
                                           : OrientationQuality::degraded;
     }
-    // Correlated platform fusion can veto confidence when it disagrees, but\n    // agreement never adds confidence to the accelerometer/gyro estimate.\n    if (out.platform_orientation_available && out.platform_disagreement_degrees>30.0f) {\n      out.confidence*=0.60f;\n      out.quality=OrientationQuality::degraded;\n    }\n    (void)magnitude; (void)dynamic;
+    // Correlated platform fusion can veto confidence when it disagrees, but
+    // agreement never adds confidence to the accelerometer/gyro estimate.
+    if (out.platform_orientation_available && out.platform_disagreement_degrees>30.0f) {
+      out.confidence*=0.60f;
+      out.quality=OrientationQuality::degraded;
+    }
+    (void)magnitude; (void)dynamic;
     return out;
   }
 
   bool accel_initialized_{false}, gyro_initialized_{false}, orientation_initialized_{false};
-  bool gyro_available_{false}, rotation_initialized_{false};\n  std::uint64_t rotation_timestamp_ns_{0};\n  float rotation_heading_{0.0f}, rotation_pitch_{0.0f}, rotation_roll_{0.0f};\n  float rotation_confidence_{0.0f};\n  PlatformOrientationSource rotation_source_{PlatformOrientationSource::none};
+  bool gyro_available_{false}, rotation_initialized_{false};
+  std::uint64_t rotation_timestamp_ns_{0};
+  float rotation_heading_{0.0f}, rotation_pitch_{0.0f}, rotation_roll_{0.0f};
+  float rotation_confidence_{0.0f};
+  PlatformOrientationSource rotation_source_{PlatformOrientationSource::none};
   std::uint64_t accel_timestamp_ns_{0}, gyro_timestamp_ns_{0};
   float gravity_[3]{0.0f,0.0f,0.0f};
   float accel_pitch_{0.0f}, accel_roll_{0.0f};
