@@ -67,3 +67,19 @@ No network or squad sharing is implemented. Orientation is an estimate, not proo
 ## Send test feedback
 
 Report the phone model and Android version, detected sensor list, stationary and moving acceleration, gravity and linear-acceleration readings if present, orientation response if present, proximity FAR/NEAR behavior, capability dashboard states, last-sample ages, accuracy indicators, fresh/stale channel counts, test sequence and errors. Do not send personal or sensitive information.
+
+
+## 1.0.0 — wearer-state context (advisory only)
+
+The native local guardian now maintains a bounded, timestamped motion-observation window and combines it with accelerometer capability/freshness and the current orientation-quality estimate. The status panel reports:
+
+- **INITIALIZING:** there is not yet enough motion history.
+- **MOVEMENT OBSERVED:** movement is present, or the quiet interval has not yet lasted long enough to justify a check.
+- **NO MOTION OBSERVED:** a continuous, fresh accelerometer stream has remained below the conservative motion threshold for at least 30 seconds.
+- **SENSOR DATA UNRELIABLE:** the accelerometer is unavailable, its samples are stale, observation continuity is broken, or sample confidence is too low.
+
+A 30-second no-motion context sets **Human verification suggested: YES**. This is a prompt for a person to check context, not an automatically published emergency event, diagnosis, fall detector or declaration that the wearer is incapacitated. The app also shows the no-motion interval, observation duration, motion confidence and orientation confidence. A movement sample resets the quiet interval immediately. A gap longer than five seconds breaks continuity and prevents an old quiet interval from triggering a suggestion.
+
+Test it by keeping the phone still while the app is visible and accelerometer samples remain fresh, then move it and confirm the no-motion interval resets. Background the app or interrupt sensor delivery and confirm the context becomes unreliable rather than extending the stillness interval. Test again with orientation confidence degraded: the orientation limitation should be shown separately and should not make a healthy accelerometer stream disappear. Your phone does not need a gyroscope or either rotation-vector sensor for this feature.
+
+Stillness can reflect rest, sleep, deliberate concealment, device removal, a stationary device, sensor obstruction or failure, or many other benign conditions. A chest-mounted phone is not guaranteed to move exactly like its wearer. This context cannot distinguish those cases. It must never be interpreted as proof of incapacitation or used for autonomous action. The prototype remains a software test app, not protective equipment or an emergency system.
