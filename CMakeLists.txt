@@ -69,4 +69,8 @@ if(BUILD_TESTING)
     add_executable(boots_guardian_supervisor_tests tests/guardian_supervisor_tests.cpp)
     target_link_libraries(boots_guardian_supervisor_tests PRIVATE boots_core)
     add_test(NAME boots_guardian_supervisor_tests COMMAND boots_guardian_supervisor_tests)
+
+    add_executable(boots_wearer_state_estimator_tests tests/wearer_state_estimator_tests.cpp)
+    target_link_libraries(boots_wearer_state_estimator_tests PRIVATE boots_core)
+    add_test(NAME boots_wearer_state_estimator_tests COMMAND boots_wearer_state_estimator_tests)
 endif()
