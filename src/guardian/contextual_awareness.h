@@ -29,6 +29,7 @@ struct ContextualAwarenessSnapshot {
   std::size_t environmental_channels_present{0};
   std::size_t environmental_channels_fresh{0};
   std::size_t environmental_channels_stale{0};
+  bool water_contact_sample_fresh{false};
   bool water_contact_observed{false};
   float water_contact_confidence{0.0f};
 
@@ -73,8 +74,9 @@ class ContextualAwareness {
     }
 
     const auto& water = channels[3];
-    if (water.present && water.fresh && water.value == 1.0f) {
-      out.water_contact_observed = true;
+    if (water.present && water.fresh) {
+      out.water_contact_sample_fresh = true;
+      out.water_contact_observed = water.value == 1.0f;
       out.water_contact_confidence = water.confidence;
     }
 
