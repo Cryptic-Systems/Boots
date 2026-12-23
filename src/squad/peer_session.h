@@ -74,17 +74,20 @@ class PeerSessionRegistry {
     return PeerSessionResult::capacity;
   }
 
-  PeerSessionResult establish(const SessionVerification& verification,
+  PeerSessionResult establish(std::uint64_t expected_peer_id,
+                              const SessionVerification& verification,
                               std::uint64_t now_ms) noexcept {
     const auto clock = advance_clock(now_ms);
     if (clock != PeerSessionResult::accepted) return clock;
-    if (verification.authenticated_peer_id == 0 ||
+    if (expected_peer_id == 0 || verification.authenticated_peer_id == 0 ||
         verification.session_epoch == 0 || verification.expires_at_ms == 0)
       return PeerSessionResult::invalid;
+    if (verification.authenticated_peer_id != expected_peer_id)
+      return PeerSessionResult::identity_mismatch;
     if (!verification.authentication_verified) return PeerSessionResult::unauthenticated;
     if (!verification.authorization_verified) return PeerSessionResult::unauthorized;
 
-    Peer* peer = find(verification.authenticated_peer_id);
+    Peer* peer = find(expected_peer_id);
     if (peer == nullptr) return PeerSessionResult::unknown_peer;
     if (peer->state == PeerSessionState::revoked)
       return PeerSessionResult::unknown_peer;
