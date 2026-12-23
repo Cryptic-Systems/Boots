@@ -55,6 +55,17 @@ int main() {
   CHECK(platform.platform_source==PlatformOrientationSource::rotation_vector);
   CHECK(platform.platform_confidence>0.70f);
 
+  AdaptiveOrientationEstimator source_priority;
+  source_priority.update_rotation_vector(10.0f,0.0f,0.0f,3500000000ULL,false,3);
+  source_priority.update_rotation_vector(80.0f,0.0f,0.0f,3600000000ULL,true,3);
+  auto preferred=source_priority.snapshot(3600000000ULL);
+  CHECK(preferred.platform_source==PlatformOrientationSource::rotation_vector);
+  CHECK(std::fabs(preferred.heading_degrees-10.0f)<0.01f);
+  source_priority.update_rotation_vector(80.0f,0.0f,0.0f,6000000000ULL,true,3);
+  auto fallback=source_priority.snapshot(6000000000ULL);
+  CHECK(fallback.platform_source==PlatformOrientationSource::geomagnetic_rotation_vector);
+  CHECK(std::fabs(fallback.platform_confidence-0.65f)<0.01f);
+
   AdaptiveOrientationEstimator accel_baseline;
   accel_baseline.update_accelerometer(0,0,9.80665f,4000000000ULL);
   auto baseline=accel_baseline.update_accelerometer(0,0,9.80665f,4100000000ULL);
