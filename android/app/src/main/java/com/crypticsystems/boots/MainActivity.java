@@ -56,6 +56,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampNs);
     private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);
     private static native void nativeResetOrientation();
+    private static native String nativeUpdateRotationVector(float heading, float pitch, float roll,
+            long eventTimestampNs, boolean geomagnetic, int accuracy);
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
@@ -388,7 +390,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 value = (float) Math.toDegrees(orientationAngles[0]);
                 value = (value + 360.0f) % 360.0f;
                 kind = 11;
-                display = String.format(Locale.US, "heading %.1f° magnetic; pitch %.1f°; roll %.1f°", value, Math.toDegrees(orientationAngles[1]), Math.toDegrees(orientationAngles[2]));
+                Integer reportedAccuracy = sensorAccuracies.get(type);
+                int accuracy = reportedAccuracy == null ? -1 : reportedAccuracy;
+                display = nativeUpdateRotationVector(value,
+                        (float) Math.toDegrees(orientationAngles[1]),
+                        (float) Math.toDegrees(orientationAngles[2]), event.timestamp,
+                        type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR, accuracy);
                 break;
             }
             default: return;
