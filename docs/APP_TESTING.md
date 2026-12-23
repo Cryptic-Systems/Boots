@@ -98,3 +98,17 @@ The status panel now summarizes environmental observation coverage, sensor/equip
 A missing sensor or absent reading is unknown, not evidence that an environmental condition is absent. Environmental readings are raw context; this milestone does not infer heat injury, drowning, contamination, threat, or any other diagnosis or hazard. Squad conflicts, rejected messages or loss of fresh peer data downgrade only the squad-context label and do not disable the local guardian.
 
 The new native tests cover fresh/stale environmental coverage, equipment health, offline operation, fresh peer advisories, conflicting reports and rejected/stale peer context.
+
+
+## 1.4.0 — wearer-facing local event timeline
+
+The Android field-test screen now includes a **LOCAL EVENT TIMELINE** beneath the local guardian status.
+
+- Use **Create assistance request** to add a local test event. The event appears with a readable summary and ACTIVE state.
+- Select **Acknowledge locally** on an active row. It changes to ACKNOWLEDGED and displays the local monotonic acknowledgement timestamp.
+- Active, acknowledged and expired totals are shown separately. The timeline refreshes once per second so the 60-second test event visibly becomes EXPIRED without requiring a manual refresh.
+- Expired events remain visible in bounded history and cannot be acknowledged. Acknowledgement is local-only and does not mean the request was resolved.
+- Every row is labelled **LOCAL TEST EVENT**. This screen currently displays locally generated test events only; no squad transport, remote event delivery, peer identity verification or squad connection is implemented.
+- The timeline remains in the local guardian process and does not change sensor policy or the independent offline status path.
+
+This is a UI/integration test of the timeline contract, not a squad communications test or an operational assistance system.
