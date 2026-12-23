@@ -57,6 +57,10 @@ int main() {
   assert(ledger.publish(expiring,1100)==PublishResult::accepted);
   assert(ledger.acknowledge(6,1600)==AcknowledgeResult::expired);
   assert(ledger.find(6,1600,view) && view.status==EventStatus::expired);
+  assert(ledger.close(6,1700,true)==CloseResult::closed);
+  assert(ledger.find(6,1700,view) && view.status==EventStatus::resolved);
+  assert(ledger.close(6,1800,false)==CloseResult::already_closed);
+  assert(ledger.counts(1800).expired==0);
 
   auto late=make_event(7,1000,1700);
   assert(ledger.publish(late,1100)==PublishResult::accepted);
