@@ -76,7 +76,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
       "\nENVIRONMENT: " + std::to_string(context.environmental_channels_fresh) + "/" +
           std::to_string(context.environmental_channels_present) + " fresh channels" +
       " (" + std::to_string(context.environmental_channels_stale) + " stale)" +
-      "\nWater contact observed: " + (context.water_contact_observed ? "YES" : "NO") +
+      "\nWater contact: " + (context.water_contact_sample_fresh ? (context.water_contact_observed ? "OBSERVED" : "NOT OBSERVED") : "NO FRESH READING") +
       "\nEQUIPMENT: " + std::to_string(context.sensors_available) + " available, " +
           std::to_string(context.sensors_disconnected) + " disconnected, " +
           std::to_string(context.sensors_faulted) + " faulted" +
