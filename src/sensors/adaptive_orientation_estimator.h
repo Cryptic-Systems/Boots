@@ -138,6 +138,7 @@ class AdaptiveOrientationEstimator {
     return std::atan2(-x,std::sqrt(y*y+z*z))*57.29577951308232f;
   }
   static float roll_from_gravity(float x,float y,float z) noexcept {
+    (void)x;
     return std::atan2(y,z)*57.29577951308232f;
   }
   static float angle_delta(float target,float current) noexcept {
