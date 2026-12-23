@@ -81,6 +81,23 @@ int main() {
   CHECK(!EventTimelineArchiveCodec::restore(corrupt, 1200, 9876, untouched));
   CHECK(untouched.size() == 1);
 
+  SquadEventTimeline full;
+  for (std::uint64_t i = 1; i <= SquadEventTimeline::kCapacity; ++i)
+    CHECK(full.record_admitted(make_event(i, 1, 100 + i, 10000), 200) ==
+          SquadEventTimeline::Result::stored);
+  CHECK(full.record_admitted(make_event(100, 1, 300, 10000), 300) ==
+        SquadEventTimeline::Result::stored);
+  EventTimelineArchive full_archive{};
+  CHECK(EventTimelineArchiveCodec::capture(full, 400, 9876, full_archive));
+  SquadEventTimeline full_restored;
+  CHECK(EventTimelineArchiveCodec::restore(full_archive, 400, 9876, full_restored));
+  CHECK(full_restored.summarize(400).dropped_oldest == 1);
+  // Restored chronology keeps the oldest surviving entry at the eviction head.
+  CHECK(full_restored.record_admitted(make_event(101, 1, 500, 10000), 500) ==
+        SquadEventTimeline::Result::stored);
+  CHECK(full_restored.find(2, 1, 500, entry) == false);
+  CHECK(full_restored.find(3, 1, 500, entry));
+
   EventTimelineArchive empty{};
   CHECK(!EventTimelineArchiveCodec::capture(source, 1200, 0, empty));
   CHECK(!EventTimelineArchiveCodec::capture(source, 0, 9876, empty));
