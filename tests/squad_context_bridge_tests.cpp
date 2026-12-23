@@ -82,6 +82,16 @@ int main() {
   CHECK(connected.equipment_health_updates == 1);
   CHECK(connected.environmental_events == 1);
 
+  boots::sensors::LocalStateSnapshot local_observations{};
+  boots::sensors::CapabilitySnapshot local_capabilities{};
+  boots::guardian::ContextualAwareness awareness;
+  const auto guardian_view = awareness.snapshot(local_observations, local_capabilities,
+                                                  connected, 1500);
+  CHECK(guardian_view.squad_assistance_requests == 1);
+  CHECK(guardian_view.squad_equipment_health_updates == 1);
+  CHECK(guardian_view.squad_environmental_events == 1);
+  CHECK(guardian_view.squad_state == boots::guardian::SquadContextState::connected_advisory);
+
   auto uncertain = make_context_input(cache, event_cache, true, 1, 0, 1600);
   CHECK(uncertain.rejected_advisories == 1);
 
