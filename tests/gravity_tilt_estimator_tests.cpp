@@ -45,5 +45,36 @@ int main() {
 
   auto stale=fused.update_accelerometer(0,0,9.80665f,2000000000ULL);
   CHECK(stale.quality==OrientationQuality::stale);
+
+  AdaptiveOrientationEstimator platform_only;
+  platform_only.update_rotation_vector(361.0f,12.0f,-8.0f,3000000000ULL,false,3);
+  auto platform=platform_only.snapshot(3000000000ULL);
+  CHECK(platform.has_estimate());
+  CHECK(platform.heading_available && platform.platform_orientation_available);
+  CHECK(std::fabs(platform.heading_degrees-1.0f)<0.01f);
+  CHECK(platform.platform_source==PlatformOrientationSource::rotation_vector);
+  CHECK(platform.platform_confidence>0.70f);
+
+  AdaptiveOrientationEstimator accel_baseline;
+  accel_baseline.update_accelerometer(0,0,9.80665f,4000000000ULL);
+  auto baseline=accel_baseline.update_accelerometer(0,0,9.80665f,4100000000ULL);
+  AdaptiveOrientationEstimator corroborated;
+  corroborated.update_accelerometer(0,0,9.80665f,4000000000ULL);
+  corroborated.update_rotation_vector(45.0f,0.0f,0.0f,4050000000ULL,false,3);
+  auto agreement=corroborated.update_accelerometer(0,0,9.80665f,4100000000ULL);
+  CHECK(agreement.platform_orientation_available);
+  CHECK(agreement.platform_disagreement_degrees<0.1f);
+  CHECK(std::fabs(agreement.confidence-baseline.confidence)<0.001f);
+
+  AdaptiveOrientationEstimator disagreement;
+  disagreement.update_accelerometer(0,0,9.80665f,5000000000ULL);
+  disagreement.update_rotation_vector(0.0f,90.0f,0.0f,5050000000ULL,false,3);
+  auto conflict=disagreement.update_accelerometer(0,0,9.80665f,5100000000ULL);
+  CHECK(conflict.platform_disagreement_degrees>80.0f);
+  CHECK(conflict.quality==OrientationQuality::degraded);
+  CHECK(conflict.confidence<level.confidence);
+
+  auto expired=platform_only.snapshot(6000000000ULL);
+  CHECK(!expired.platform_orientation_available && !expired.heading_available);
   return 0;
 }
