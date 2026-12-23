@@ -62,6 +62,14 @@ int main() {
   CHECK(!has_valid_structure(invalid));
   CHECK(cache.store_admitted(invalid, 800) == SquadEventCache::StoreResult::invalid);
   invalid = environment;
+  invalid.source_kind = EventSourceKind::local_guardian;
+  CHECK(!has_valid_structure(invalid));
+  invalid = environment;
+  invalid.reason_or_channel = static_cast<std::uint8_t>(EnvironmentChannel::ambient_temperature);
+  invalid.value_unit = EventValueUnit::celsius;
+  invalid.value = 150.0f;
+  CHECK(!has_valid_structure(invalid));
+  invalid = environment;
   invalid.confidence = 1.5f;
   CHECK(!has_valid_structure(invalid));
 
