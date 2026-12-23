@@ -267,6 +267,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     refresh(nativeAcknowledgeTimeline(sequence, now()));
                     renderTimeline();
                 });
+            }
             timelineContainer.addView(card);
             android.view.View divider = new android.view.View(this);
             divider.setBackgroundColor(0xFFCCCCCC);
