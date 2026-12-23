@@ -325,20 +325,24 @@ public final class MainActivity extends Activity implements SensorEventListener 
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(10), dp(8), dp(10), dp(8));
             TextView summary = new TextView(this);
-            summary.setText(fields[3]);
+            summary.setText(fields[6]);
             summary.setTextSize(16);
             summary.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             card.addView(summary);
             TextView state = new TextView(this);
             String detail = fields[1];
-            if ("ACKNOWLEDGED".equals(fields[1])) {
+            if ("EXPIRED".equals(fields[1])) {
+                detail += " · UNRESOLVED";
+            } else if ("RESOLVED".equals(fields[1])) {
+                detail += " · explicitly closed locally";
+            } else if ("CANCELLED".equals(fields[1])) {
+                detail += " · withdrawn locally";
+            }
+            if (!"0".equals(fields[2])) {
                 detail += " · acknowledged locally at monotonic time " + fields[2] + " ms";
-            } else if ("EXPIRED".equals(fields[1])) {
-                detail += " · no longer active";
-                if (!"0".equals(fields[2])) {
-                    detail += " · previously acknowledged locally at monotonic time "
-                            + fields[2] + " ms";
-                }
+            }
+            if (!"0".equals(fields[3])) {
+                detail += " · closed locally at monotonic time " + fields[3] + " ms";
             }
             state.setText(detail + "\nLOCAL TEST EVENT · not received from another guardian");
             state.setTextSize(12);
