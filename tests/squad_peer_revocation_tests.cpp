@@ -95,6 +95,8 @@ int main() {
   CHECK(sessions.is_authenticated(77, 1300));
   CHECK(statuses.find(77, 1300) != nullptr);
   CHECK(events.find(77, 1, 1300) != nullptr);
+  second_status.observation.sequence_number = 2;
+  second_status.observation.created_at_ms = 1300;
   CHECK(admission.admit(second_status, second_transport, 1300) ==
         AdmissionResult::accepted);
 
