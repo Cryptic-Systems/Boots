@@ -339,7 +339,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeTimelineSnapshot(
       case boots::squad::SquadEventTimeline::State::expired: state = "EXPIRED"; break;
     }
     const int written = std::snprintf(buffer + used, sizeof(buffer) - used,
-        "%llu|%s|%llu|%s\\n",
+        "%llu|%s|%llu|%s\n",
         static_cast<unsigned long long>(entry.event.sequence_number), state,
         static_cast<unsigned long long>(entry.acknowledged_at_ms),
         boots::squad::SquadEventTimeline::summary(entry.event));
