@@ -71,7 +71,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void refresh(String message) {
         status.setText(nativeStatus(now()));
         if (message != null) feedback.setText(message);
-        renderTimeline();
     }
 
     private Button action(String label, Runnable task) {
@@ -265,7 +264,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             card.addView(state);
             if ("ACTIVE".equals(fields[1])) {
                 addButton(card, "Acknowledge locally", () ->
-                        refresh(nativeAcknowledgeTimeline(sequence, now())));
+                        refresh(nativeAcknowledgeTimeline(sequence, now()));\n                        renderTimeline();
             }
             timelineContainer.addView(card);
             android.view.View divider = new android.view.View(this);
@@ -329,14 +328,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
-        addButton(root, "Create assistance request", () ->
-                refresh(nativeRequestAssistance(now())));
+        addButton(root, "Create assistance request", () -> {\n            refresh(nativeRequestAssistance(now()));\n            renderTimeline();\n        });
         addButton(root, "Acknowledge latest event", () ->
                 refresh(nativeAcknowledge(now())));
         addButton(root, "Refresh local status", () -> refresh("Status refreshed."));
         renderSensorInfo();
-        refresh("Optional sensors are discovered automatically; unavailable sensors do not block operation.");
         setContentView(scroll);
+        renderTimeline();
+        refresh("Optional sensors are discovered automatically; unavailable sensors do not block operation.");
     }
 
     @Override
