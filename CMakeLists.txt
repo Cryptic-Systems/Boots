@@ -73,4 +73,8 @@ if(BUILD_TESTING)
     add_executable(boots_wearer_state_estimator_tests tests/wearer_state_estimator_tests.cpp)
     target_link_libraries(boots_wearer_state_estimator_tests PRIVATE boots_core)
     add_test(NAME boots_wearer_state_estimator_tests COMMAND boots_wearer_state_estimator_tests)
+
+    add_executable(boots_contextual_awareness_tests tests/contextual_awareness_tests.cpp)
+    target_link_libraries(boots_contextual_awareness_tests PRIVATE boots_core)
+    add_test(NAME boots_contextual_awareness_tests COMMAND boots_contextual_awareness_tests)
 endif()
