@@ -1,8 +1,9 @@
 #include "sensors/adaptive_orientation_estimator.h"
 #include <cmath>
+#include <cstdio>
 
 // Assertions must remain active in Release CI builds (NDEBUG is defined there).
-#define CHECK(condition) do { if (!(condition)) return __LINE__; } while (false)
+#define CHECK(condition) do { if (!(condition)) { std::fprintf(stderr, "CHECK failed at line %d: %s\\n", __LINE__, #condition); return __LINE__; } } while (false)
 
 int main() {
   using namespace boots::sensors;
