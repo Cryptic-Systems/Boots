@@ -82,7 +82,73 @@ int main() {
   CHECK(gate.admit(from_unknown, unknown, 2800) ==
          AdmissionResult::unknown_peer);
 
+  // Typed events share the local peer allowlist but have an independent
+  // sequence/rate domain from wearer-status snapshots.
+  AdvisoryEvent event{};
+  event.pseudonymous_sender_id = 42;
+  event.sequence_number = 1;
+  event.created_at_ms = 3000;
+  event.expires_at_ms = 9000;
+  event.source_id = 9;
+  event.source_kind = EventSourceKind::wearer_input;
+  event.kind = AdvisoryEventKind::assistance_request;
+  event.severity = 1;
+  event.confidence = 1.0f;
+  event.reason_or_channel =
+      static_cast<std::uint8_t>(AssistanceReason::assistance_requested);
+  CHECK(has_valid_structure(event));
+  CHECK(gate.admit(event, verified, 4000) == AdmissionResult::accepted);
+  CHECK(gate.admit(event, verified, 4200) ==
+        AdmissionResult::replay_or_out_of_order);
+
+  auto next_event = event;
+  next_event.sequence_number = 2;
+  CHECK(gate.admit(next_event, verified, 4050) == AdmissionResult::rate_limited);
+  CHECK(gate.admit(next_event, verified, 4200) == AdmissionResult::accepted);
+
+  auto event_transport = verified;
+  auto rejected_event = next_event;
+  rejected_event.sequence_number = 3;
+  event_transport.authentication_verified = false;
+  CHECK(gate.admit(rejected_event, event_transport, 4400) ==
+        AdmissionResult::unauthenticated);
+  event_transport = verified;
+  event_transport.authorization_verified = false;
+  CHECK(gate.admit(rejected_event, event_transport, 4400) ==
+        AdmissionResult::unauthorized);
+  event_transport = verified;
+  event_transport.authenticated_peer_id = 99;
+  CHECK(gate.admit(rejected_event, event_transport, 4400) ==
+        AdmissionResult::identity_mismatch);
+  event_transport = verified;
+  event_transport.encoded_message_bytes = SquadAdmissionGate::kMaximumEncodedBytes + 1;
+  CHECK(gate.admit(rejected_event, event_transport, 4400) ==
+        AdmissionResult::oversized);
+  event_transport = verified;
+  CHECK(gate.admit(rejected_event, event_transport, 4400) ==
+        AdmissionResult::accepted);
+
+  auto event_expired = rejected_event;
+  event_expired.sequence_number = 4;
+  event_expired.expires_at_ms = 4300;
+  CHECK(gate.admit(event_expired, verified, 4400) == AdmissionResult::expired);
+
+  auto event_future = rejected_event;
+  event_future.sequence_number = 4;
+  event_future.created_at_ms = 10000;
+  event_future.expires_at_ms = 12000;
+  CHECK(gate.admit(event_future, verified, 4400) ==
+        AdmissionResult::future_timestamp);
+
+  auto event_invalid = rejected_event;
+  event_invalid.sequence_number = 4;
+  event_invalid.confidence = 2.0f;
+  CHECK(gate.admit(event_invalid, verified, 4400) ==
+        AdmissionResult::invalid_message);
+
   CHECK(gate.revoke_peer(42));
-  CHECK(gate.admit(rejected, verified, 3000) == AdmissionResult::unknown_peer);
+  CHECK(gate.admit(rejected, verified, 5000) == AdmissionResult::unknown_peer);
+  CHECK(gate.authorize_peer(42) == AdmissionResult::accepted);
+  CHECK(gate.admit(event, verified, 5000) == AdmissionResult::accepted);
   return 0;
 }
