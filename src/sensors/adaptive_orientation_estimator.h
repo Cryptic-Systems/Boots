@@ -45,6 +45,10 @@ class AdaptiveOrientationEstimator {
                               int accuracy) noexcept {
     if (!std::isfinite(heading)||!std::isfinite(pitch)||!std::isfinite(roll)||timestamp_ns==0) return;
     if (rotation_initialized_ && timestamp_ns<=rotation_timestamp_ns_) return;
+    // Prefer the full rotation vector while it is fresh; use the geomagnetic
+    // variant as a fallback when the preferred stream is absent or stale.
+    if (geomagnetic && rotation_source_==PlatformOrientationSource::rotation_vector
+        && timestamp_ns-rotation_timestamp_ns_<=2000000000ULL) return;
     rotation_initialized_=true;
     rotation_timestamp_ns_=timestamp_ns;
     rotation_heading_=wrap_degrees(heading);
