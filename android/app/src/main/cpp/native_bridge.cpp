@@ -79,6 +79,23 @@ Java_com_crypticsystems_boots_MainActivity_nativeResetOrientation(JNIEnv*, jclas
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeUpdateRotationVector(
+    JNIEnv* env, jclass, jfloat heading, jfloat pitch, jfloat roll,
+    jlong event_timestamp_ns, jboolean geomagnetic, jint accuracy) {
+  const auto timestamp=static_cast<std::uint64_t>(event_timestamp_ns);
+  g_orientation_estimator.update_rotation_vector(heading,pitch,roll,timestamp,
+      geomagnetic==JNI_TRUE,static_cast<int>(accuracy));
+  const auto estimate=g_orientation_estimator.snapshot(timestamp);
+  const char* source=geomagnetic==JNI_TRUE ? "GEOMAGNETIC ROTATION VECTOR" : "ROTATION VECTOR";
+  char buffer[256]{};
+  std::snprintf(buffer,sizeof(buffer),
+      "%s · heading %.1f° · pitch %.1f° · roll %.1f° · source confidence %.2f · cross-check %.1f°",
+      source,estimate.heading_degrees,pitch,roll,estimate.platform_confidence,
+      estimate.platform_disagreement_degrees);
+  return to_java(env,buffer);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeUpdateGyroscope(JNIEnv* env, jclass,
                                                                   jfloat gx, jfloat gy, jfloat gz,
                                                                   jlong event_timestamp_ns) {
