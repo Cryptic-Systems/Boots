@@ -630,10 +630,12 @@ Java_com_crypticsystems_boots_MainActivity_nativePeerStateSnapshot(
   for (std::size_t i = 0; i < boots::squad::PeerSessionRegistry::kPeerCapacity; ++i) {
     boots::squad::PersistentPeerRecord record{};
     if (!g_peer_sessions.persistent_record_at(i, record)) continue;
-    output += "\\nLOCAL TEST PEER " + std::to_string(record.peer_id) +
+    output.push_back(static_cast<char>(10));
+    output += "LOCAL TEST PEER " + std::to_string(record.peer_id) +
         " · " + (record.revoked ? "REVOKED" : "PROVISIONED") +
         " · last epoch " + std::to_string(record.last_epoch);
   }
-  if (g_peer_sessions.stored_peer_count() == 0) output += "\\nNo local peer records.";
+  if (g_peer_sessions.stored_peer_count() == 0) output.push_back(static_cast<char>(10));
+  output += "No local peer records.";
   return to_java(env, output);
 }
