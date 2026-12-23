@@ -177,6 +177,10 @@ class SquadEventTimeline {
     return count;
   }
 
+  void restore_dropped_oldest(std::size_t count) noexcept {
+    dropped_oldest_ = count;
+  }
+
   static const char* summary(const AdvisoryEvent& event) noexcept {
     switch (event.kind) {
       case AdvisoryEventKind::assistance_request:
