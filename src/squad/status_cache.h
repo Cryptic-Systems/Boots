@@ -8,16 +8,15 @@
 
 namespace boots::squad {
 
-// Bounded cache of the latest admitted status per peer. It is a read-only
-// advisory data store, not a command queue. Call update only after admission
-// succeeds; the cache performs its own identity/expiry checks as defense in
-// depth. Single-owner API; adapters must serialize access.
+// Bounded cache of the latest admitted status per peer. Read-only advisory
+// data, never a command queue. Update only after admission succeeds. Single
+// owner; adapters must serialize access.
 class SquadStatusCache {
  public:
   static constexpr std::size_t kCapacity = SquadAdmissionGate::kPeerCapacity;
 
   enum class StoreResult : std::uint8_t {
-    stored = 0, invalid, expired, unknown_peer, full
+    stored = 0, invalid, expired, stale_sequence, full
   };
 
   struct Entry {
@@ -36,6 +35,9 @@ class SquadStatusCache {
     Entry* available = nullptr;
     for (auto& entry : entries_) {
       if (entry.occupied && entry.peer_id == message.pseudonymous_sender_id) {
+        if (message.observation.sequence_number <=
+            entry.message.observation.sequence_number)
+          return StoreResult::stale_sequence;
         entry.message = message;
         return StoreResult::stored;
       }
