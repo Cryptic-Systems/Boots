@@ -117,3 +117,12 @@ Each event includes a pseudonymous sender, monotonically increasing event sequen
 - Snapshots count active/expired events by category and report the newest event age.
 
 This milestone is data-contract and cache work only. It does not implement transport, pairing, encryption, durable replay protection, automatic assistance dispatch, hazard inference, consensus, or remote control. Peer events remain advisory; absence or expiry is uncertainty, never a negative observation. Each local guardian continues independently when no squad connection exists.
+
+
+## 1.3.1 — typed events in local squad context
+- Extend the transport-independent context bridge to summarize both admitted wearer-status snapshots and admitted typed events.
+- Surface active assistance-request, equipment-health and environmental-event counts in the guardian's contextual-awareness snapshot. These are descriptive counters only; they do not trigger dispatch, diagnosis, or local/remote actions.
+- Combine active and expired advisory counts and report the age of the newest retained item without converting missing/expired peer data into a negative observation.
+- Enforce a maximum 24-hour event lifetime and reject future-dated events at cache admission.
+- Tests verify all three event categories flow through the bridge into the guardian snapshot, along with offline, rejection and expiry behavior.
+- The bridge remains local computation only. No transport, encryption, pairing, or automatic response behavior is introduced.
