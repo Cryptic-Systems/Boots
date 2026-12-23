@@ -110,7 +110,8 @@ inline bool has_valid_structure(const AdvisoryEvent& event) noexcept {
                  static_cast<std::uint8_t>(EquipmentCondition::unavailable) &&
              event.value_unit == EventValueUnit::none && event.value == 0.0f;
     case AdvisoryEventKind::environmental_observation: {
-      if (event.source_kind != EventSourceKind::physical_sensor || event.reason_or_channel <
+      if (event.source_kind != EventSourceKind::physical_sensor ||
+          event.reason_or_channel <
               static_cast<std::uint8_t>(EnvironmentChannel::ambient_temperature) ||
           event.reason_or_channel >
               static_cast<std::uint8_t>(EnvironmentChannel::water_contact) ||
@@ -123,8 +124,6 @@ inline bool has_valid_structure(const AdvisoryEvent& event) noexcept {
           channel == EnvironmentChannel::barometric_pressure ? EventValueUnit::hectopascal :
           EventValueUnit::boolean;
       if (event.value_unit != expected) return false;
-      if (channel == EnvironmentChannel::ambient_temperature &&
-          (event.value < -100.0f || event.value > 100.0f)) return false;
       if (channel == EnvironmentChannel::ambient_temperature &&
           (event.value < -100.0f || event.value > 100.0f)) return false;
       if (channel == EnvironmentChannel::relative_humidity &&
