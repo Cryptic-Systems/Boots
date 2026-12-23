@@ -1,0 +1,160 @@
+#include <jni.h>
+
+#include "events/local_event.h"
+#include "guardian/supervisor.h"
+#include "sensors/observation.h"
+
+#include <cstdint>
+#include <string>
+
+namespace {
+boots::sensors::LocalStateEstimator g_sensors;
+boots::events::LocalEventLedger g_events;
+std::uint64_t g_motion_sequence = 0;
+std::uint64_t g_accelerometer_sequence = 0;
+std::uint64_t g_gyroscope_sequence = 0;
+std::uint64_t g_other_sequences[9]{};
+std::uint64_t g_event_sequence = 0;
+std::uint64_t g_active_event_id = 0;
+
+jstring to_java(JNIEnv* env, const std::string& value) {
+  return env->NewStringUTF(value.c_str());
+}
+
+std::string state_name(boots::guardian::OperatingState state) {
+  using boots::guardian::OperatingState;
+  switch (state) {
+    case OperatingState::initializing: return "INITIALIZING";
+    case OperatingState::local_ready: return "LOCAL READY";
+    case OperatingState::degraded: return "DEGRADED";
+    case OperatingState::attention_required: return "ATTENTION REQUIRED";
+  }
+  return "UNKNOWN";
+}
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  const auto sensor_snapshot = g_sensors.snapshot(now, 5000);
+  const auto status = boots::guardian::evaluate(sensor_snapshot, g_events, now);
+  const auto text = std::string("LOCAL GUARDIAN: ") + state_name(status.state) +
+      "\nFresh sensor channels: " + std::to_string(status.fresh_sensor_channels) +
+      "\nStale sensor channels: " + std::to_string(status.stale_sensor_channels) +
+      "\nActive advisory events: " + std::to_string(status.active_events) +
+      "\nAcknowledged events: " + std::to_string(status.acknowledged_events) +
+      "\nNetwork required: NO";
+  return to_java(env, text);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeSubmitMotion(JNIEnv* env, jclass, jfloat value, jlong supplied_now) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  boots::sensors::SensorObservation observation{};
+  observation.sensor_id = 1;
+  observation.sequence_number = ++g_motion_sequence;
+  observation.monotonic_timestamp_ms = now;
+  observation.kind = boots::sensors::ObservationKind::motion_intensity;
+  observation.unit = boots::sensors::MeasurementUnit::normalized_ratio;
+  observation.quality = boots::sensors::ObservationQuality::valid;
+  observation.value = value;
+  observation.confidence = 1.0f;
+  const auto result = g_sensors.ingest(observation, now, 5000);
+  return to_java(env, result == boots::sensors::IngestResult::accepted
+      ? "Synthetic motion observation accepted."
+      : "Observation rejected; inspect status and retry.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  boots::events::LocalEvent event{};
+  event.event_id = ++g_event_sequence;
+  event.kind = boots::events::EventKind::assistance_requested;
+  event.severity = boots::events::EventSeverity::advisory;
+  event.origin = boots::events::EventOrigin::wearer_action;
+  event.created_at_ms = now;
+  event.expires_at_ms = now + 60000;
+  event.confidence = 1.0f;
+  const auto result = g_events.publish(event, now);
+  if (result == boots::events::PublishResult::accepted) {
+    g_active_event_id = event.event_id;
+    return to_java(env, "Local assistance-request event created (simulation only).");
+  }
+  return to_java(env, "Could not create event; ledger may be full.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeAcknowledge(JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  if (g_active_event_id == 0) return to_java(env, "There is no event to acknowledge.");
+  const auto result = g_events.acknowledge(g_active_event_id, now);
+  if (result == boots::events::AcknowledgeResult::acknowledged) {
+    g_active_event_id = 0;
+    return to_java(env, "Event acknowledged locally.");
+  }
+  return to_java(env, "Event could not be acknowledged (possibly expired).");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jclass,
+                                                                 jint sensor_kind, jfloat value,
+                                                                 jlong event_timestamp_ms,
+                                                                 jlong supplied_now_ms) {
+  const auto now = static_cast<std::uint64_t>(supplied_now_ms);
+  boots::sensors::SensorObservation observation{};
+  observation.monotonic_timestamp_ms = static_cast<std::uint64_t>(event_timestamp_ms);
+  observation.quality = boots::sensors::ObservationQuality::valid;
+  observation.confidence = 1.0f;
+  switch (sensor_kind) {
+    case 1:
+      observation.sensor_id=10; observation.sequence_number=++g_accelerometer_sequence;
+      observation.kind=boots::sensors::ObservationKind::motion_intensity;
+      observation.unit=boots::sensors::MeasurementUnit::normalized_ratio; break;
+    case 2:
+      observation.sensor_id=11; observation.sequence_number=++g_gyroscope_sequence;
+      observation.kind=boots::sensors::ObservationKind::angular_velocity;
+      observation.unit=boots::sensors::MeasurementUnit::radians_per_second; break;
+    case 3:
+      observation.sensor_id=12; observation.sequence_number=++g_other_sequences[0];
+      observation.kind=boots::sensors::ObservationKind::magnetic_field;
+      observation.unit=boots::sensors::MeasurementUnit::microtesla; break;
+    case 4:
+      observation.sensor_id=13; observation.sequence_number=++g_other_sequences[1];
+      observation.kind=boots::sensors::ObservationKind::barometric_pressure;
+      observation.unit=boots::sensors::MeasurementUnit::hectopascal; break;
+    case 5:
+      observation.sensor_id=14; observation.sequence_number=++g_other_sequences[2];
+      observation.kind=boots::sensors::ObservationKind::ambient_illuminance;
+      observation.unit=boots::sensors::MeasurementUnit::lux; break;
+    case 6:
+      observation.sensor_id=15; observation.sequence_number=++g_other_sequences[3];
+      observation.kind=boots::sensors::ObservationKind::proximity;
+      observation.unit=boots::sensors::MeasurementUnit::centimeters; break;
+    case 7:
+      observation.sensor_id=16; observation.sequence_number=++g_other_sequences[4];
+      observation.kind=boots::sensors::ObservationKind::ambient_temperature;
+      observation.unit=boots::sensors::MeasurementUnit::degrees_celsius; break;
+    case 8:
+      observation.sensor_id=17; observation.sequence_number=++g_other_sequences[5];
+      observation.kind=boots::sensors::ObservationKind::ambient_humidity;
+      observation.unit=boots::sensors::MeasurementUnit::percent; break;
+    case 9:
+      observation.sensor_id=18; observation.sequence_number=++g_other_sequences[6];
+      observation.kind=boots::sensors::ObservationKind::linear_acceleration;
+      observation.unit=boots::sensors::MeasurementUnit::meters_per_second_squared; break;
+    case 10:
+      observation.sensor_id=19; observation.sequence_number=++g_other_sequences[7];
+      observation.kind=boots::sensors::ObservationKind::gravity_magnitude;
+      observation.unit=boots::sensors::MeasurementUnit::meters_per_second_squared; break;
+    case 11:
+      observation.sensor_id=20; observation.sequence_number=++g_other_sequences[8];
+      observation.kind=boots::sensors::ObservationKind::orientation_heading;
+      observation.unit=boots::sensors::MeasurementUnit::degrees; break;
+    default: return to_java(env, "Unsupported physical sensor kind.");
+  }
+  const auto result = g_sensors.ingest(observation, now, 120000);
+  return to_java(env, result == boots::sensors::IngestResult::accepted
+      ? "Physical sensor observation accepted."
+      : "Physical sensor observation rejected.");
+}

@@ -1,40 +1,47 @@
 # Boots
 
-**A squad-oriented defensive guardian system whose job is to help every soldier get home safely.**
+**A distributed defensive guardian system designed to help every soldier get home safely.**
 
-Boots continuously senses each soldier and their environment, maintains shared situational awareness across the team, and adapts protective systems in real time. It is built on the [Psychic](https://github.com/Cryptic-Systems/Psychic) real-time DSP engine and is designed from the ground up as a **team system**, not just a collection of individual devices.
+Each wearer has an independent Boots guardian. Connected guardians share carefully limited welfare and environmental awareness so teammates can recognize when someone needs help. Collective intelligence improves awareness; it never becomes a prerequisite for local protection.
+
+Boots builds its first audio capability on [Psychic](https://github.com/Cryptic-Systems/Psychic), while keeping safety policy, wearer-state estimation, environmental context, and squad awareness as separate modules.
 
 > A guardian that always has your back.
 
-## Core Principles
+## Core principles
 
-- **Defensive only** — protect, inform, and assist. No targeting, no weapon control, no coordination of armed platforms. Any use-of-force decision stays with a human. See [SAFETY.md](SAFETY.md).
-- **Squad first** — individual protection is necessary but not sufficient. Soldiers must be able to help each other through shared awareness.
-- **Autonomy ladder** — Pure Assist (default) → Limited Protective Autonomy → Stronger Autonomy when a human is down.
-- **Audio first** — the most mature and highest-leverage starting point (Psychic), then broader sensing.
+- **Defensive only** — protect, inform, and assist. No targeting, weapon control, armed-platform coordination, use-of-force automation, jamming, or communications disruption.
+- **Local first, hybrid intelligence** — each guardian remains independently protective; the squad layer shares authorized, minimized observations.
+- **Safety supervisor first** — learned models and network messages cannot override compiled protective limits.
+- **Fail safe** — loss of sensors, intelligence, or connectivity must not disable local protective defaults.
+- **Privacy by design** — share derived welfare events rather than raw audio, continuous biometrics, or precise location by default.
+- **Audio first** — evaluate protective audio processing and environmental awareness with Psychic before expanding to other domains.
 
-## Status
+## Project maturity
 
-Early planning and architecture.  
-First milestone: **Boots Audio** — adaptive hearing protection, clear communications, and situational-awareness passthrough.
+Boots is in its repository-foundation and architecture stage. It is not certified hearing protection, a medical device, or field-ready equipment. All numerical protective limits are placeholders pending qualified review.
 
-## Roadmap
+## Capability roadmap
 
-1. **Audio** — impulse-noise protection, speech clarity, ambient awareness (Psychic-based)
-2. **Body and motion** — fatigue, heat stress, fall and impact detection
-3. **Soldier state model** — continuous estimation of individual condition
-4. **Squad awareness** — shared state, mutual support, low-attention alerts
-5. **Domain modules** — Land / Sea / Air / Space specializations
-6. **Higher autonomy behaviors** — escalation when a soldier is compromised
-7. **Platform integration** — vehicles and later systems reporting into the same framework
+1. **Boots Audio** — protective audio processing, sound-event awareness, speech intelligibility, and ambient-cue preservation.
+2. **Wearer state** — cautious detection of falls, impacts, fatigue indicators, heat stress indicators, and possible incapacitation.
+3. **Environmental context** — modular land, water, and air adapters.
+4. **Squad awareness** — authenticated welfare status, assistance alerts, connectivity health, and privacy-preserving shared context.
+5. **Bounded protective autonomy** — local protective assistance and pre-authorized human-response escalation.
+6. **Assurance and qualification** — independent safety, security, human-factors, environmental, and regulatory review.
 
 ## Documentation
 
 | Document | Purpose |
-|----------|---------|
-| [SAFETY.md](SAFETY.md) | Non-negotiable safety rules (read first) |
+|---|---|
+| [SAFETY.md](SAFETY.md) | Non-negotiable project safety rules |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System layers and module boundaries |
-| [docs/SQUAD.md](docs/SQUAD.md) | Squad / team architecture |
-| [docs/AUTONOMY.md](docs/AUTONOMY.md) | Autonomy ladder and escalation model |
+| [docs/BOOT_VISION.md](docs/BOOT_VISION.md) | Product vision and capability boundaries |
+| [docs/SQUAD.md](docs/SQUAD.md) | Hybrid squad-awareness architecture |
+| [docs/AUTONOMY.md](docs/AUTONOMY.md) | Bounded protective autonomy |
+| [docs/SAFETY_CASE.md](docs/SAFETY_CASE.md) | Assurance claims and release gates |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repository structure and engineering workflow |
 
-## Layout
+## Initial engineering milestone
+
+Create a reproducible host build, deterministic safety tests, and a transport-independent squad message model. Hardware integrations and real-world protective claims come only after measured validation.
