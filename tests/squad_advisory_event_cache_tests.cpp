@@ -72,11 +72,14 @@ int main() {
   CHECK(snapshot.environmental_observations == 1);
   CHECK(snapshot.newest_age_ms == 200);
 
-  CHECK(cache.store_admitted(assistance(10, 4, 800, 900), 850) ==
+  CHECK(cache.store_admitted(assistance(10, 4, 800, 1400), 850) ==
         SquadEventCache::StoreResult::stored);
-  CHECK(cache.size() == 4); // Per-peer cap evicts the oldest event for that peer.
-  CHECK(cache.find(10, 1, 850) == nullptr);
-  CHECK(cache.find(10, 4, 850) != nullptr);
+  CHECK(cache.size() == 5);
+  CHECK(cache.store_admitted(assistance(10, 5, 900, 1500), 950) ==
+        SquadEventCache::StoreResult::stored);
+  CHECK(cache.size() == 5); // Per-peer cap evicts the oldest event for that peer.
+  CHECK(cache.find(10, 1, 950) == nullptr);
+  CHECK(cache.find(10, 5, 950) != nullptr);
 
   CHECK(cache.revoke_peer(10));
   CHECK(cache.find(10, 4, 850) == nullptr);
