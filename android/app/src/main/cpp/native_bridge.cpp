@@ -354,11 +354,16 @@ Java_com_crypticsystems_boots_MainActivity_nativeTimelineSnapshot(
       case boots::squad::SquadEventTimeline::State::active: state = "ACTIVE"; break;
       case boots::squad::SquadEventTimeline::State::acknowledged: state = "ACKNOWLEDGED"; break;
       case boots::squad::SquadEventTimeline::State::expired: state = "EXPIRED"; break;
+      case boots::squad::SquadEventTimeline::State::resolved: state = "RESOLVED"; break;
+      case boots::squad::SquadEventTimeline::State::cancelled: state = "CANCELLED"; break;
     }
     const int written = std::snprintf(buffer + used, sizeof(buffer) - used,
-        "%llu|%s|%llu|%s\n",
+        "%llu|%s|%llu|%llu|%llu|%u|%s\n",
         static_cast<unsigned long long>(entry.event.sequence_number), state,
         static_cast<unsigned long long>(entry.acknowledged_at_ms),
+        static_cast<unsigned long long>(entry.closed_at_ms),
+        static_cast<unsigned long long>(entry.closing_guardian_id),
+        entry.event.kind == boots::squad::AdvisoryEventKind::assistance_request ? 1U : 0U,
         boots::squad::SquadEventTimeline::summary(entry.event));
     if (written < 0 || static_cast<std::size_t>(written) >= sizeof(buffer) - used)
       break;
@@ -395,6 +400,34 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledgeTimeline(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeResolveTimeline(
+    JNIEnv* env, jclass, jlong sequence, jlong supplied_now) {
+  const auto result = g_squad_timeline.resolve_assistance(
+      kLocalGuardianId, static_cast<std::uint64_t>(sequence),
+      kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
+  using Result = boots::squad::SquadEventTimeline::Result;
+  if (result == Result::stored)
+    return to_java(env, "Assistance request marked RESOLVED locally. This records an explicit closure; it is not independently verified.");
+  if (result == Result::already_closed)
+    return to_java(env, "This assistance request is already closed.");
+  return to_java(env, "Assistance resolution was rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeCancelTimeline(
+    JNIEnv* env, jclass, jlong sequence, jlong supplied_now) {
+  const auto result = g_squad_timeline.cancel_assistance(
+      kLocalGuardianId, static_cast<std::uint64_t>(sequence),
+      kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
+  using Result = boots::squad::SquadEventTimeline::Result;
+  if (result == Result::stored)
+    return to_java(env, "Assistance request CANCELLED locally.");
+  if (result == Result::already_closed)
+    return to_java(env, "This assistance request is already closed.");
+  return to_java(env, "Assistance cancellation was rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
 Java_com_crypticsystems_boots_MainActivity_nativeExportTimeline(
     JNIEnv* env, jclass, jlong supplied_now, jlong supplied_session_marker) {
   const auto now = static_cast<std::uint64_t>(supplied_now);
@@ -421,7 +454,9 @@ Java_com_crypticsystems_boots_MainActivity_nativeExportTimeline(
            << static_cast<unsigned>(event.value_unit) << ' ' << event.value << ' '
            << static_cast<unsigned>(entry.state) << ' '
            << entry.acknowledged_at_ms << ' '
-           << entry.acknowledging_guardian_id << '\n';
+           << entry.acknowledging_guardian_id << ' '
+           << entry.closed_at_ms << ' '
+           << entry.closing_guardian_id << '\n';
   }
   return to_java(env, output.str());
 }
@@ -451,7 +486,8 @@ Java_com_crypticsystems_boots_MainActivity_nativeRestoreTimeline(
           event.created_at_ms >> event.expires_at_ms >> event.source_id >>
           source >> kind >> severity >> event.confidence >> reason >>
           condition >> unit >> event.value >> state >>
-          entry.acknowledged_at_ms >> entry.acknowledging_guardian_id) ||
+          entry.acknowledged_at_ms >> entry.acknowledging_guardian_id >>
+          entry.closed_at_ms >> entry.closing_guardian_id) ||
         occupied != 1 || source > 255 || kind > 255 || severity > 255 ||
         reason > 255 || condition > 255 || unit > 255 || state > 255)
       return to_java(env, "Timeline archive record is malformed.");
