@@ -12,12 +12,15 @@ No local development environment is required.
 
 The artifact is a temporary CI build retained for 14 days. If the run fails, do not install an APK from that run.
 
-## Physical sensor checks (0.4.1)
+## Physical sensor checks (0.5.0)
 
 The app discovers supported Android sensors. Missing sensors are optional and do not block operation.
 
 - **Accelerometer:** the primary movement value is now gravity-compensated linear acceleration in m/s². The raw total magnitude is also shown for comparison. A stationary phone should settle near zero movement; picking it up or shaking it should create visible peaks. A slow tilt may produce only a brief response because tilt alone is orientation, not translation.
 - **Gyroscope:** angular-velocity magnitude in rad/s, if present.
+- **Linear acceleration:** Android fused vector magnitude in m/s², if present; distinct from the existing gravity-compensated fallback.
+- **Gravity:** Android gravity-vector magnitude in m/s², if present; normally near 9.8 m/s² on Earth.
+- **Orientation:** heading, pitch and roll from rotation-vector sensors. Heading is magnetic rather than true-north referenced; calibration and nearby magnetic interference affect it. Geomagnetic rotation may be available without a gyroscope.
 - **Magnetometer:** magnetic-field magnitude in µT, if present.
 - **Barometer:** pressure in hPa, if present.
 - **Ambient light:** illuminance in lux, if present. The sensor is a separate component and may not sit directly behind the front camera lens.
@@ -40,7 +43,7 @@ The app discovers supported Android sensors. Missing sensors are optional and do
 
 ### Fresh-channel behavior
 
-Accelerometer and gyroscope channels use a short freshness window. Light, proximity, barometer, temperature and humidity are often Android on-change sensors: they may send no new event while their value is stable. Those channels now retain freshness longer instead of disappearing after five seconds. A missing or unsupported sensor remains optional.
+Accelerometer, gyroscope, linear-acceleration and gravity channels use a short freshness window. Orientation is maintained as its own observation channel. Light, proximity, barometer, temperature and humidity are often Android on-change sensors: they may send no new event while their value is stable. Those channels now retain freshness longer instead of disappearing after five seconds. A missing or unsupported sensor remains optional.
 
 Sampling runs at Android's normal rate while the activity is visible. No new permissions are requested. The app does not read microphone, GPS, radio or physiological/medical information.
 
@@ -56,4 +59,4 @@ No network or squad sharing is implemented. The app does not detect falls, threa
 
 ## Send test feedback
 
-Report the phone model and Android version, detected sensor list, stationary and moving accelerometer values, proximity FAR/NEAR behavior, fresh/stale channel counts, exact test sequence and any error text. Do not send personal or sensitive information.
+Report the phone model and Android version, detected sensor list, stationary and moving acceleration, gravity and linear-acceleration readings if present, orientation response if present, proximity FAR/NEAR behavior, fresh/stale channel counts, test sequence and errors. Do not send personal or sensitive information.

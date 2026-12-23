@@ -13,7 +13,7 @@ boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
-std::uint64_t g_other_sequences[6]{};
+std::uint64_t g_other_sequences[9]{};
 std::uint64_t g_event_sequence = 0;
 std::uint64_t g_active_event_id = 0;
 
@@ -139,6 +139,18 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
       observation.sensor_id=17; observation.sequence_number=++g_other_sequences[5];
       observation.kind=boots::sensors::ObservationKind::ambient_humidity;
       observation.unit=boots::sensors::MeasurementUnit::percent; break;
+    case 9:
+      observation.sensor_id=18; observation.sequence_number=++g_other_sequences[6];
+      observation.kind=boots::sensors::ObservationKind::linear_acceleration;
+      observation.unit=boots::sensors::MeasurementUnit::meters_per_second_squared; break;
+    case 10:
+      observation.sensor_id=19; observation.sequence_number=++g_other_sequences[7];
+      observation.kind=boots::sensors::ObservationKind::gravity_magnitude;
+      observation.unit=boots::sensors::MeasurementUnit::meters_per_second_squared; break;
+    case 11:
+      observation.sensor_id=20; observation.sequence_number=++g_other_sequences[8];
+      observation.kind=boots::sensors::ObservationKind::orientation_heading;
+      observation.unit=boots::sensors::MeasurementUnit::degrees; break;
     default: return to_java(env, "Unsupported physical sensor kind.");
   }
   const auto result = g_sensors.ingest(observation, now, 60000);

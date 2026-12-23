@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 namespace boots::sensors {
-enum class ObservationKind : std::uint8_t { motion_intensity=1, ambient_temperature=2, ambient_humidity=3, water_contact=4, sensor_health=5, angular_velocity=6, magnetic_field=7, barometric_pressure=8, ambient_illuminance=9, proximity=10 };
-enum class MeasurementUnit : std::uint8_t { normalized_ratio=1, degrees_celsius=2, percent=3, boolean=4, radians_per_second=5, microtesla=6, hectopascal=7, lux=8, centimeters=9 };
+enum class ObservationKind : std::uint8_t { motion_intensity=1, ambient_temperature=2, ambient_humidity=3, water_contact=4, sensor_health=5, angular_velocity=6, magnetic_field=7, barometric_pressure=8, ambient_illuminance=9, proximity=10, linear_acceleration=11, gravity_magnitude=12, orientation_heading=13 };
+enum class MeasurementUnit : std::uint8_t { normalized_ratio=1, degrees_celsius=2, percent=3, boolean=4, radians_per_second=5, microtesla=6, hectopascal=7, lux=8, centimeters=9, meters_per_second_squared=10, degrees=11 };
 enum class ObservationQuality : std::uint8_t { valid=1, degraded=2 };
 // Physiological/medical measurements are intentionally not part of this contract.
 struct SensorObservation {
@@ -23,6 +23,9 @@ inline bool has_valid_structure(const SensorObservation& o) noexcept {
     case ObservationKind::motion_intensity:
     case ObservationKind::sensor_health: return o.unit==MeasurementUnit::normalized_ratio && o.value>=0.0f && o.value<=1.0f;
     case ObservationKind::angular_velocity: return o.unit==MeasurementUnit::radians_per_second && o.value>=0.0f && o.value<=1000.0f;
+    case ObservationKind::linear_acceleration:
+    case ObservationKind::gravity_magnitude: return o.unit==MeasurementUnit::meters_per_second_squared && o.value>=0.0f && o.value<=200.0f;
+    case ObservationKind::orientation_heading: return o.unit==MeasurementUnit::degrees && o.value>=0.0f && o.value<360.0f;
     case ObservationKind::magnetic_field: return o.unit==MeasurementUnit::microtesla && o.value>=0.0f && o.value<=2000.0f;
     case ObservationKind::barometric_pressure: return o.unit==MeasurementUnit::hectopascal && o.value>=100.0f && o.value<=1200.0f;
     case ObservationKind::ambient_illuminance: return o.unit==MeasurementUnit::lux && o.value>=0.0f && o.value<=200000.0f;
@@ -40,7 +43,7 @@ struct ObservationView {
   ObservationQuality quality{ObservationQuality::degraded}; float value{0.0f}; float confidence{0.0f};
 };
 struct LocalStateSnapshot {
-  static constexpr std::size_t kChannelCount=10;
+  static constexpr std::size_t kChannelCount=13;
   std::array<ObservationView,kChannelCount> channels{};
   std::size_t fresh_channel_count{0}; std::size_t stale_channel_count{0};
 };
@@ -102,7 +105,8 @@ class LocalStateEstimator {
       case ObservationKind::ambient_humidity:return 2; case ObservationKind::water_contact:return 3;
       case ObservationKind::sensor_health:return 4; case ObservationKind::angular_velocity:return 5;
       case ObservationKind::magnetic_field:return 6; case ObservationKind::barometric_pressure:return 7;
-      case ObservationKind::ambient_illuminance:return 8; case ObservationKind::proximity:return 9;
+      case ObservationKind::ambient_illuminance:return 8; case ObservationKind::proximity:return 9; case ObservationKind::linear_acceleration:return 10;
+      case ObservationKind::gravity_magnitude:return 11; case ObservationKind::orientation_heading:return 12;
     }
     return LocalStateSnapshot::kChannelCount;
   }

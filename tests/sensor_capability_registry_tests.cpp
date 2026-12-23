@@ -21,6 +21,10 @@ int main() {
   assert(registry.record_sample(20,200)==CapabilityResult::invalid);
   assert(registry.set_state(999,CapabilityState::faulted)==CapabilityResult::not_found);
 
+  SensorCapability orientation{}; orientation.sensor_id=31; orientation.source_id=4;
+  orientation.kind=CapabilityKind::rotation_vector; orientation.state=CapabilityState::available;
+  assert(registry.register_sensor(orientation)==CapabilityResult::accepted);
+
   SensorCapability unsupported{};
   unsupported.sensor_id=30; unsupported.source_id=3;
   unsupported.kind=CapabilityKind::barometer;
@@ -28,8 +32,8 @@ int main() {
   assert(registry.register_sensor(unsupported)==CapabilityResult::accepted);
 
   const auto view=registry.snapshot();
-  assert(view.count==3);
-  assert(view.available_count==1);
+  assert(view.count==4);
+  assert(view.available_count==2);
   assert(view.disconnected_count==1);
   assert(view.unsupported_count==1);
   assert(view.entries[0].sample_count==1);

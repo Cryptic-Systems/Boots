@@ -6,7 +6,7 @@
 namespace boots::sensors {
 
 enum class CapabilityKind : std::uint8_t {
-  accelerometer=1, gyroscope, magnetometer, barometer, ambient_light,
+  accelerometer=1, gyroscope, magnetometer, barometer, ambient_light, rotation_vector,
   proximity, ambient_temperature, relative_humidity, water_contact,
   acoustic_level, external_environment, equipment_health
 };

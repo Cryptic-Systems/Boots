@@ -27,6 +27,17 @@ int main() {
   assert(e.ingest(gyro,1200,500)==IngestResult::accepted);
   s=e.snapshot(1200,500); assert(s.fresh_channel_count==2);
   assert(s.channels[5].present && s.channels[5].fresh && s.channels[5].value==1.25f);
+  SensorObservation linear{}; linear.sensor_id=21; linear.sequence_number=1; linear.monotonic_timestamp_ms=1100;
+  linear.kind=ObservationKind::linear_acceleration; linear.unit=MeasurementUnit::meters_per_second_squared; linear.value=2.75f; linear.confidence=0.95f;
+  assert(has_valid_structure(linear)); assert(e.ingest(linear,1200,500)==IngestResult::accepted);
+  SensorObservation gravity{}; gravity.sensor_id=22; gravity.sequence_number=1; gravity.monotonic_timestamp_ms=1100;
+  gravity.kind=ObservationKind::gravity_magnitude; gravity.unit=MeasurementUnit::meters_per_second_squared; gravity.value=9.81f; gravity.confidence=0.95f;
+  assert(has_valid_structure(gravity)); assert(e.ingest(gravity,1200,500)==IngestResult::accepted);
+  SensorObservation heading{}; heading.sensor_id=23; heading.sequence_number=1; heading.monotonic_timestamp_ms=1100;
+  heading.kind=ObservationKind::orientation_heading; heading.unit=MeasurementUnit::degrees; heading.value=359.5f; heading.confidence=0.8f;
+  assert(has_valid_structure(heading)); assert(e.ingest(heading,1200,500)==IngestResult::accepted);
+  s=e.snapshot(1200,500); assert(s.channels[10].present && s.channels[11].present && s.channels[12].present);
+  heading.value=360.0f; assert(!has_valid_structure(heading)); linear.value=201.0f; assert(!has_valid_structure(linear));
   auto bad_gyro=gyro; bad_gyro.unit=MeasurementUnit::normalized_ratio;
   assert(!has_valid_structure(bad_gyro));
   bad_gyro=gyro; bad_gyro.value=1001.0f;

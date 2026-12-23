@@ -34,6 +34,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private boolean gravityInitialized;
     private long lastAccelerometerTimestampNs;
     private boolean listening;
+    private final float[] rotationMatrix = new float[9];
+    private final float[] orientationAngles = new float[3];
 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
@@ -75,7 +77,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE,
                 Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_PRESSURE,
                 Sensor.TYPE_LIGHT, Sensor.TYPE_PROXIMITY,
-                Sensor.TYPE_AMBIENT_TEMPERATURE, Sensor.TYPE_RELATIVE_HUMIDITY
+                Sensor.TYPE_AMBIENT_TEMPERATURE, Sensor.TYPE_RELATIVE_HUMIDITY,
+                Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY,
+                Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR
         };
         for (int type : types) {
             Sensor sensor = sensorManager.getDefaultSensor(type);
@@ -93,6 +97,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             case Sensor.TYPE_PROXIMITY: return "proximity";
             case Sensor.TYPE_AMBIENT_TEMPERATURE: return "ambient temperature";
             case Sensor.TYPE_RELATIVE_HUMIDITY: return "relative humidity";
+            case Sensor.TYPE_LINEAR_ACCELERATION: return "linear acceleration";
+            case Sensor.TYPE_GRAVITY: return "gravity estimate";
+            case Sensor.TYPE_ROTATION_VECTOR: return "rotation vector";
+            case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR: return "geomagnetic rotation vector";
             default: return "other";
         }
     }
@@ -270,6 +278,26 @@ public final class MainActivity extends Activity implements SensorEventListener 
             case Sensor.TYPE_RELATIVE_HUMIDITY:
                 value = event.values[0]; kind = 8;
                 display = String.format(Locale.US, "%.1f %%", value); break;
+            case Sensor.TYPE_LINEAR_ACCELERATION: {
+                if (event.values.length < 3) return;
+                value = (float) Math.sqrt(event.values[0]*event.values[0] + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
+                kind = 9; display = String.format(Locale.US, "%.2f m/s² (Android linear sensor)", value); break;
+            }
+            case Sensor.TYPE_GRAVITY: {
+                if (event.values.length < 3) return;
+                value = (float) Math.sqrt(event.values[0]*event.values[0] + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
+                kind = 10; display = String.format(Locale.US, "%.2f m/s² (gravity magnitude)", value); break;
+            }
+            case Sensor.TYPE_ROTATION_VECTOR:
+            case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR: {
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values);
+                SensorManager.getOrientation(rotationMatrix, orientationAngles);
+                value = (float) Math.toDegrees(orientationAngles[0]);
+                value = (value + 360.0f) % 360.0f;
+                kind = 11;
+                display = String.format(Locale.US, "heading %.1f° magnetic; pitch %.1f°; roll %.1f°", value, Math.toDegrees(orientationAngles[1]), Math.toDegrees(orientationAngles[2]));
+                break;
+            }
             default: return;
         }
         long eventTimestampMs = event.timestamp / 1_000_000L;
