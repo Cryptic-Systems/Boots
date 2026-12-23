@@ -1,6 +1,7 @@
 #pragma once
 
 #include "squad/message_types.h"
+#include "squad/advisory_event.h"
 
 #include <array>
 #include <cstddef>
@@ -58,6 +59,45 @@ class SquadAdmissionGate {
     return false;
   }
 
+  AdmissionResult admit(const AdvisoryEvent& event,
+                        const TransportVerification& transport,
+                        std::uint64_t receiver_now_ms) noexcept {
+    if (!has_valid_structure(event) || receiver_now_ms == 0)
+      return AdmissionResult::invalid_message;
+    if (!transport.authentication_verified) return AdmissionResult::unauthenticated;
+    if (!transport.authorization_verified) return AdmissionResult::unauthorized;
+    if (transport.authenticated_peer_id == 0 ||
+        transport.authenticated_peer_id != event.pseudonymous_sender_id)
+      return AdmissionResult::identity_mismatch;
+    if (transport.encoded_message_bytes == 0 ||
+        transport.encoded_message_bytes > kMaximumEncodedBytes)
+      return AdmissionResult::oversized;
+
+    PeerState* peer = find_peer(transport.authenticated_peer_id);
+    if (peer == nullptr) return AdmissionResult::unknown_peer;
+
+    if (event.created_at_ms > receiver_now_ms &&
+        event.created_at_ms - receiver_now_ms > kMaximumClockSkewMs)
+      return AdmissionResult::future_timestamp;
+    if (event.expires_at_ms <= receiver_now_ms) return AdmissionResult::expired;
+    if (event.expires_at_ms - event.created_at_ms >
+        kMaximumAdvisoryEventLifetimeMs)
+      return AdmissionResult::excessive_lifetime;
+    if (event.sequence_number <= peer->last_event_sequence)
+      return AdmissionResult::replay_or_out_of_order;
+    if (peer->last_event_receive_ms != 0) {
+      if (receiver_now_ms < peer->last_event_receive_ms)
+        return AdmissionResult::clock_regression;
+      if (receiver_now_ms - peer->last_event_receive_ms <
+          kMinimumReceiveIntervalMs)
+        return AdmissionResult::rate_limited;
+    }
+
+    peer->last_event_sequence = event.sequence_number;
+    peer->last_event_receive_ms = receiver_now_ms;
+    return AdmissionResult::accepted;
+  }
+
   AdmissionResult admit(const WearerStatusMessage& message,
                         const TransportVerification& transport,
                         std::uint64_t receiver_now_ms) noexcept {
@@ -103,6 +143,8 @@ class SquadAdmissionGate {
     std::uint64_t peer_id{0};
     std::uint64_t last_sequence{0};
     std::uint64_t last_receive_ms{0};
+    std::uint64_t last_event_sequence{0};
+    std::uint64_t last_event_receive_ms{0};
   };
 
   PeerState* find_peer(std::uint64_t peer_id) noexcept {
