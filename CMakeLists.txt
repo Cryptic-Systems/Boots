@@ -49,6 +49,10 @@ if(BUILD_TESTING)
     target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
 
+    add_executable(boots_gravity_tilt_estimator_tests tests/gravity_tilt_estimator_tests.cpp)
+    target_link_libraries(boots_gravity_tilt_estimator_tests PRIVATE boots_core)
+    add_test(NAME boots_gravity_tilt_estimator_tests COMMAND boots_gravity_tilt_estimator_tests)
+
     add_executable(boots_sensor_capability_registry_tests tests/sensor_capability_registry_tests.cpp)
     target_link_libraries(boots_sensor_capability_registry_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_capability_registry_tests COMMAND boots_sensor_capability_registry_tests)
