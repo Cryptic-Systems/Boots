@@ -1,12 +1,13 @@
 #include "sensors/adaptive_orientation_estimator.h"
-#include <cassert>
 #include <cmath>
+
+// Assertions must remain active in Release CI builds (NDEBUG is defined there).\n#define CHECK(condition) do { if (!(condition)) return __LINE__; } while (false)
 
 int main() {
   using namespace boots::sensors;
   AdaptiveOrientationEstimator low_end;
   auto first=low_end.update_accelerometer(0,0,9.80665f,1000000000ULL);
-  assert(!first.has_estimate());
+  CHECK(first.has_estimate());\n  CHECK(first.quality==OrientationQuality::degraded);\n  CHECK(first.confidence>0.0f && first.confidence<0.5f);
   auto level=low_end.update_accelerometer(0,0,9.80665f,1100000000ULL);
   assert(level.has_estimate());
   assert(level.quality==OrientationQuality::accelerometer_estimate);
