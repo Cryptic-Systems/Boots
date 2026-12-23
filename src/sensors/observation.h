@@ -93,7 +93,7 @@ class LocalStateEstimator {
       case ObservationKind::barometric_pressure:
       case ObservationKind::ambient_temperature:
       case ObservationKind::ambient_humidity:
-        return default_ms < 60000 ? 60000 : default_ms;
+        return default_ms < 120000 ? 120000 : default_ms;
       default:
         return default_ms;
     }
