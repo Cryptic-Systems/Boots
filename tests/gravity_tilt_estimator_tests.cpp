@@ -1,32 +1,44 @@
-#include "sensors/gravity_tilt_estimator.h"
+#include "sensors/adaptive_orientation_estimator.h"
 #include <cassert>
 #include <cmath>
 
 int main() {
   using namespace boots::sensors;
-  GravityTiltEstimator estimator;
-  auto first=estimator.update(0.0f,0.0f,9.80665f,1000);
-  assert(first.validity==TiltValidity::unavailable);
-  auto level=estimator.update(0.0f,0.0f,9.80665f,1100);
-  assert(level.usable());
+  AdaptiveOrientationEstimator low_end;
+  auto first=low_end.update_accelerometer(0,0,9.80665f,1000000000ULL);
+  assert(!first.has_estimate());
+  auto level=low_end.update_accelerometer(0,0,9.80665f,1100000000ULL);
+  assert(level.has_estimate());
+  assert(level.quality==OrientationQuality::accelerometer_estimate);
   assert(std::fabs(level.pitch_degrees)<0.1f && std::fabs(level.roll_degrees)<0.1f);
-  assert(level.confidence>0.99f);
+  assert(level.confidence>0.60f && !level.gyroscope_available);
 
-  estimator.reset();
-  estimator.update(0.0f,4.9033f,8.4957f,2000);
-  auto tilted=estimator.update(0.0f,4.9033f,8.4957f,2100);
-  assert(tilted.usable());
+  low_end.reset();
+  low_end.update_accelerometer(0,4.9033f,8.4957f,2000000000ULL);
+  auto tilted=low_end.update_accelerometer(0,4.9033f,8.4957f,2100000000ULL);
+  assert(tilted.has_estimate());
   assert(std::fabs(tilted.roll_degrees-30.0f)<0.2f);
 
-  auto dynamic=estimator.update(4.0f,4.9033f,8.4957f,2200);
-  assert(dynamic.validity==TiltValidity::dynamic_motion);
-  assert(!dynamic.usable() && dynamic.confidence<1.0f);
-  auto recovery=estimator.update(0.0f,4.9033f,8.4957f,2300);
-  assert(recovery.validity==TiltValidity::dynamic_motion || recovery.usable());
+  auto moving=low_end.update_accelerometer(4.0f,4.9033f,8.4957f,2200000000ULL);
+  assert(moving.has_estimate());
+  assert(moving.quality==OrientationQuality::degraded);
+  assert(moving.confidence<tilted.confidence);
 
-  auto stale=estimator.update(0.0f,4.9033f,8.4957f,3000);
-  assert(stale.validity==TiltValidity::stale);
-  auto invalid=estimator.update(NAN,0.0f,9.8f,3100);
-  assert(invalid.validity==TiltValidity::unavailable);
+  AdaptiveOrientationEstimator fused;
+  fused.update_accelerometer(0,0,9.80665f,1000000000ULL);
+  fused.update_gyroscope(0,0,0,1050000000ULL);
+  auto fused_level=fused.update_accelerometer(0,0,9.80665f,1100000000ULL);
+  assert(fused_level.has_estimate());
+  assert(fused_level.gyroscope_available);
+  assert(fused_level.quality==OrientationQuality::fused_estimate);
+  assert(fused_level.confidence>0.75f);
+
+  fused.update_gyroscope(0.5f,0,0,1200000000ULL);
+  auto rotated=fused.update_accelerometer(0,0,9.80665f,1300000000ULL);
+  assert(rotated.has_estimate());
+  assert(std::fabs(rotated.roll_degrees)>0.1f);
+
+  auto stale=fused.update_accelerometer(0,0,9.80665f,2000000000ULL);
+  assert(stale.quality==OrientationQuality::stale);
   return 0;
 }
