@@ -65,6 +65,10 @@ if(BUILD_TESTING)
     target_link_libraries(boots_squad_event_timeline_tests PRIVATE boots_core)
     add_test(NAME boots_squad_event_timeline_tests COMMAND boots_squad_event_timeline_tests)
 
+    add_executable(boots_squad_event_timeline_archive_tests tests/squad_event_timeline_archive_tests.cpp)
+    target_link_libraries(boots_squad_event_timeline_archive_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_event_timeline_archive_tests COMMAND boots_squad_event_timeline_archive_tests)
+
     add_executable(boots_sensor_observation_tests tests/sensor_observation_tests.cpp)
     target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
