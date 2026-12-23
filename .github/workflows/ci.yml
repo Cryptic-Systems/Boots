@@ -2,7 +2,7 @@ name: Boots CI
 
 on:
   push:
-    branches: [main, "boots-foundation/**"]
+    branches: [main, "boots-foundation/**", "feature/confidence-aware-orientation"]
   pull_request:
     branches: [main]
   workflow_dispatch:
