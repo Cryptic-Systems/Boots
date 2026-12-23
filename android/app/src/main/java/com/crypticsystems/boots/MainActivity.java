@@ -8,6 +8,8 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -28,6 +30,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView feedback;
     private TextView sensorInfo;
     private SensorManager sensorManager;
+    private final Handler dashboardHandler = new Handler(Looper.getMainLooper());
+    private final Runnable dashboardTicker = new Runnable() {
+        @Override public void run() {
+            if (listening && sensorInfo != null) {
+                renderSensorInfo();
+                dashboardHandler.postDelayed(this, 250L);
+            }
+        }
+    };
     private final List<Sensor> detectedSensors = new ArrayList<>();
     private final Map<Integer, String> latestReadings = new HashMap<>();
     private final Map<Integer, Long> latestSampleTimesMs = new HashMap<>();
@@ -126,7 +137,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             case Sensor.TYPE_ROTATION_VECTOR:
             case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR:
             case Sensor.TYPE_MAGNETIC_FIELD: return 15000L;
-            default: return 60000L; // on-change environmental sensors can remain silent while stable
+            default: return 120000L; // on-change environmental sensors can remain silent while stable
         }
     }
 
@@ -177,8 +188,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM) text.append(" · accuracy medium");
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH) text.append(" · accuracy high");
             }
-            text.append("\n  ").append(sensor.getName()).append(" · ").append(sensor.getVendor())
-                    .append(" · range ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
+            text.append("\n  Hardware range: ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
             String reading = latestReadings.get(type);
             text.append("\n  Reading: ").append(reading == null ? "—" : reading);
         }
@@ -258,11 +268,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
             registered |= active;
         }
         listening = registered;
-        if (sensorInfo != null) renderSensorInfo();
+        if (sensorInfo != null) {
+            renderSensorInfo();
+            dashboardHandler.removeCallbacks(dashboardTicker);
+            dashboardHandler.postDelayed(dashboardTicker, 250L);
+        }
     }
 
     @Override
     protected void onPause() {
+        dashboardHandler.removeCallbacks(dashboardTicker);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         listening = false;
         // Re-establish gravity baseline after backgrounding; the phone may have moved.
