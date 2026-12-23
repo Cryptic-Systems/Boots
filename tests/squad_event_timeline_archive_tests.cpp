@@ -36,6 +36,13 @@ int main() {
   CHECK(archive.version == EventTimelineArchive::kVersion);
   CHECK(archive.entry_count == 2);
 
+  // Version 1 archives predate explicit closure metadata and remain readable.
+  auto legacy_archive = archive;
+  legacy_archive.version = 1;
+  SquadEventTimeline legacy_restored;
+  CHECK(EventTimelineArchiveCodec::restore(legacy_archive, 400, 9876, legacy_restored));
+  CHECK(legacy_restored.size() == 2);
+
   SquadEventTimeline restored;
   CHECK(EventTimelineArchiveCodec::restore(archive, 400, 9876, restored));
   CHECK(restored.size() == 2);
