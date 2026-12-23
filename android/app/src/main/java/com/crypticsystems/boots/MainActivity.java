@@ -510,6 +510,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 return;
             }
             byte[] previous = nativeExportPeerState();
+            if (previous == null) {
+                peerStateReady = false;
+                renderPeerState();
+                feedback.setText("Peer state snapshot unavailable; squad operations disabled.");
+                return;
+            }
             String result = nativeProvisionLocalTestPeer(1001L);
             refresh(result);
             persistPeerState(previous);
@@ -520,6 +526,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 return;
             }
             byte[] previous = nativeExportPeerState();
+            if (previous == null) {
+                peerStateReady = false;
+                renderPeerState();
+                feedback.setText("Peer state snapshot unavailable; squad operations disabled.");
+                return;
+            }
             String result = nativeRevokeLocalTestPeer(1001L, now());
             refresh(result);
             persistPeerState(previous);
