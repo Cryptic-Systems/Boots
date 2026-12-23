@@ -37,7 +37,8 @@ class SquadEventCache {
 
   StoreResult store_admitted(const AdvisoryEvent& event,
                              std::uint64_t now_ms) noexcept {
-    if (!has_valid_structure(event) || now_ms == 0) return StoreResult::invalid;
+    if (!has_valid_structure(event) || now_ms == 0 || event.created_at_ms > now_ms)
+      return StoreResult::invalid;
     if (event.expires_at_ms <= now_ms) return StoreResult::expired;
 
     PeerState* peer = find_peer(event.pseudonymous_sender_id);
