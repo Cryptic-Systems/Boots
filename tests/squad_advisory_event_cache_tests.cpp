@@ -72,6 +72,11 @@ int main() {
   invalid = environment;
   invalid.confidence = 1.5f;
   CHECK(!has_valid_structure(invalid));
+  invalid = environment;
+  invalid.expires_at_ms = invalid.created_at_ms + kMaximumAdvisoryEventLifetimeMs + 1;
+  CHECK(!has_valid_structure(invalid));
+  invalid = assistance(12, 1, 3000, 4000);
+  CHECK(cache.store_admitted(invalid, 2000) == SquadEventCache::StoreResult::invalid);
 
   auto snapshot = cache.summarize(800);
   CHECK(snapshot.active_events == 4);
