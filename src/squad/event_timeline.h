@@ -141,15 +141,19 @@ class SquadEventTimeline {
     if (restored.state != State::active &&
         restored.state != State::acknowledged &&
         restored.state != State::expired) return Result::invalid;
-    if (restored.state == State::acknowledged) {
+    const bool has_acknowledgement =
+        restored.acknowledged_at_ms != 0 ||
+        restored.acknowledging_guardian_id != 0;
+    if (has_acknowledgement) {
       if (restored.acknowledged_at_ms < restored.event.created_at_ms ||
           restored.acknowledged_at_ms > now_ms ||
           restored.acknowledging_guardian_id == 0)
         return Result::invalid_acknowledgement;
-    } else if (restored.acknowledged_at_ms != 0 ||
-               restored.acknowledging_guardian_id != 0) {
-      return Result::invalid_acknowledgement;
     }
+    if (restored.state == State::acknowledged && !has_acknowledgement)
+      return Result::invalid_acknowledgement;
+    if (restored.state == State::active && has_acknowledgement)
+      return Result::invalid_acknowledgement;
     for (const auto& entry : entries_) {
       if (entry.occupied &&
           entry.event.pseudonymous_sender_id == restored.event.pseudonymous_sender_id &&
