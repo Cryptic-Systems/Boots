@@ -7,6 +7,7 @@
 #include "guardian/wearer_state_estimator.h"
 #include "guardian/contextual_awareness.h"
 #include "sensors/capability_registry.h"
+#include "squad/event_timeline.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,9 @@ boots::guardian::WearerStateEstimator g_wearer_state;
 boots::guardian::ContextualAwareness g_contextual_awareness;
 boots::sensors::SensorCapabilityRegistry g_capabilities;
 boots::events::LocalEventLedger g_events;
+boots::squad::SquadEventTimeline g_squad_timeline;
+std::uint64_t g_timeline_sequence = 0;
+constexpr std::uint64_t kLocalGuardianId = 1;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
 std::uint64_t g_gyroscope_sequence = 0;
@@ -216,7 +220,23 @@ Java_com_crypticsystems_boots_MainActivity_nativeRequestAssistance(JNIEnv* env, 
   const auto result = g_events.publish(event, now);
   if (result == boots::events::PublishResult::accepted) {
     g_active_event_id = event.event_id;
-    return to_java(env, "Local assistance-request event created (simulation only).");
+    // Local field-test entry only; this is not a message from a remote guardian.
+    boots::squad::AdvisoryEvent advisory{};
+    advisory.pseudonymous_sender_id = kLocalGuardianId;
+    advisory.sequence_number = ++g_timeline_sequence;
+    advisory.created_at_ms = now;
+    advisory.expires_at_ms = now + 60000;
+    advisory.source_id = kLocalGuardianId;
+    advisory.source_kind = boots::squad::EventSourceKind::wearer_input;
+    advisory.kind = boots::squad::AdvisoryEventKind::assistance_request;
+    advisory.severity = 1;
+    advisory.confidence = 1.0f;
+    advisory.reason_or_channel = static_cast<std::uint8_t>(
+        boots::squad::AssistanceReason::assistance_requested);
+    const auto timeline_result = g_squad_timeline.record_admitted(advisory, now);
+    if (timeline_result == boots::squad::SquadEventTimeline::Result::stored)
+      return to_java(env, "Local assistance request created and added to the local event timeline (simulation only).");
+    return to_java(env, "Local event created, but timeline entry was rejected.");
   }
   return to_java(env, "Could not create event; ledger may be full.");
 }
@@ -301,4 +321,47 @@ Java_com_crypticsystems_boots_MainActivity_nativeSubmitPhysical(JNIEnv* env, jcl
   return to_java(env, result == boots::sensors::IngestResult::accepted
       ? "Physical sensor observation accepted."
       : "Physical sensor observation rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeTimelineSnapshot(
+    JNIEnv* env, jclass, jlong supplied_now) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  char buffer[8192]{};
+  std::size_t used = 0;
+  for (std::size_t i = 0; i < boots::squad::SquadEventTimeline::kCapacity; ++i) {
+    boots::squad::SquadEventTimeline::Entry entry{};
+    if (!g_squad_timeline.entry_at(i, now, entry)) continue;
+    const char* state = "ACTIVE";
+    switch (entry.state) {
+      case boots::squad::SquadEventTimeline::State::active: state = "ACTIVE"; break;
+      case boots::squad::SquadEventTimeline::State::acknowledged: state = "ACKNOWLEDGED"; break;
+      case boots::squad::SquadEventTimeline::State::expired: state = "EXPIRED"; break;
+    }
+    const int written = std::snprintf(buffer + used, sizeof(buffer) - used,
+        "%llu|%s|%llu|%s\\n",
+        static_cast<unsigned long long>(entry.event.sequence_number), state,
+        static_cast<unsigned long long>(entry.acknowledged_at_ms),
+        boots::squad::SquadEventTimeline::summary(entry.event));
+    if (written < 0 || static_cast<std::size_t>(written) >= sizeof(buffer) - used)
+      break;
+    used += static_cast<std::size_t>(written);
+  }
+  return to_java(env, buffer);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeAcknowledgeTimeline(
+    JNIEnv* env, jclass, jlong sequence, jlong supplied_now) {
+  const auto result = g_squad_timeline.acknowledge(
+      kLocalGuardianId, static_cast<std::uint64_t>(sequence),
+      kLocalGuardianId, static_cast<std::uint64_t>(supplied_now));
+  using Result = boots::squad::SquadEventTimeline::Result;
+  if (result == Result::stored)
+    return to_java(env, "Timeline entry acknowledged locally. This does not resolve the request.");
+  if (result == Result::expired)
+    return to_java(env, "This event has expired and can no longer be acknowledged.");
+  if (result == Result::already_acknowledged)
+    return to_java(env, "This event was already acknowledged locally.");
+  return to_java(env, "Timeline acknowledgement was rejected.");
 }
