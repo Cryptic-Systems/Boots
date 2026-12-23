@@ -112,3 +112,12 @@ The Android field-test screen now includes a **LOCAL EVENT TIMELINE** beneath th
 - The timeline remains in the local guardian process and does not change sensor policy or the independent offline status path.
 
 This is a UI/integration test of the timeline contract, not a squad communications test or an operational assistance system.
+
+
+## 1.5.0 — versioned local timeline archive contract (native foundation)
+
+The native core now exposes a fixed-capacity, versioned archive snapshot for the 64-entry timeline. Archive restoration is transactional: malformed records, duplicate identities, unknown versions, over-capacity counts and mismatched clock-session markers are rejected without partially changing the live timeline. Expired records and prior local acknowledgement metadata are retained.
+
+The archive contract deliberately requires the Android persistence adapter to verify the clock-session marker before restoring monotonic timestamps. Android elapsed-realtime values reset after reboot and must never be interpreted as valid timestamps in a new boot session. A clock-session mismatch means the archive must be discarded rather than extending an old event's lifetime.
+
+**Important:** this milestone adds and tests the portable native archive contract only. The Android app still keeps its timeline in process memory; durable on-device file/transaction integration is a separate follow-on step and is not yet claimed as implemented. No new data is collected, and no network or squad transport is added.
