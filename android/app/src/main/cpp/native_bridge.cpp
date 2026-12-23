@@ -3,12 +3,15 @@
 #include "events/local_event.h"
 #include "guardian/supervisor.h"
 #include "sensors/observation.h"
+#include "sensors/gravity_tilt_estimator.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 namespace {
 boots::sensors::LocalStateEstimator g_sensors;
+boots::sensors::GravityTiltEstimator g_tilt_estimator;
 boots::events::LocalEventLedger g_events;
 std::uint64_t g_motion_sequence = 0;
 std::uint64_t g_accelerometer_sequence = 0;
@@ -45,6 +48,42 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
       "\nAcknowledged events: " + std::to_string(status.acknowledged_events) +
       "\nNetwork required: NO";
   return to_java(env, text);
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeEstimateTilt(JNIEnv* env, jclass,
+                                                               jfloat ax, jfloat ay, jfloat az,
+                                                               jlong event_timestamp_ms) {
+  const auto estimate = g_tilt_estimator.update(ax, ay, az,
+      static_cast<std::uint64_t>(event_timestamp_ms));
+  char buffer[192]{};
+  switch (estimate.validity) {
+    case boots::sensors::TiltValidity::valid:
+      std::snprintf(buffer, sizeof(buffer),
+          "GRAVITY TILT VALID · pitch %.1f° · roll %.1f° · confidence %.2f",
+          estimate.pitch_degrees, estimate.roll_degrees, estimate.confidence);
+      break;
+    case boots::sensors::TiltValidity::dynamic_motion:
+      std::snprintf(buffer, sizeof(buffer),
+          "TILT UNRELIABLE · dynamic acceleration %.2f m/s² · confidence %.2f",
+          estimate.dynamic_acceleration, estimate.confidence);
+      break;
+    case boots::sensors::TiltValidity::implausible_gravity:
+      std::snprintf(buffer, sizeof(buffer),
+          "TILT UNAVAILABLE · acceleration magnitude %.2f m/s² is not gravity-like",
+          estimate.acceleration_magnitude);
+      break;
+    case boots::sensors::TiltValidity::stale:
+      std::snprintf(buffer, sizeof(buffer),
+          "TILT REACQUIRING · sensor gap exceeded freshness window");
+      break;
+    default:
+      std::snprintf(buffer, sizeof(buffer),
+          "TILT INITIALIZING · collecting gravity reference");
+      break;
+  }
+  return to_java(env, buffer);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
