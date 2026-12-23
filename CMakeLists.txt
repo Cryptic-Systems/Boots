@@ -45,6 +45,10 @@ if(BUILD_TESTING)
     target_link_libraries(boots_squad_types_tests PRIVATE boots_core)
     add_test(NAME boots_squad_types_tests COMMAND boots_squad_types_tests)
 
+    add_executable(boots_squad_admission_gate_tests tests/squad_admission_gate_tests.cpp)
+    target_link_libraries(boots_squad_admission_gate_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_admission_gate_tests COMMAND boots_squad_admission_gate_tests)
+
     add_executable(boots_sensor_observation_tests tests/sensor_observation_tests.cpp)
     target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
