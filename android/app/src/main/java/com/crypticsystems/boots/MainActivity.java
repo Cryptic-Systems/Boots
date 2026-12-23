@@ -54,7 +54,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
     private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampNs);
-    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);\n    private static native void nativeResetOrientation();
+    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);
+    private static native void nativeResetOrientation();
+    private static native void nativeResetOrientation();
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
@@ -151,7 +153,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private String sensorAvailability() {
         int supported = 0;
         for (int type : monitoredSensorTypes()) if (findDefaultSensor(type) != null) supported++;
-        return "CAPABILITY SUMMARY\n" + supported + " of " + monitoredSensorTypes().length
+        return "CAPABILITY SUMMARY
+" + supported + " of " + monitoredSensorTypes().length
                 + " sensor types available on this phone.";
     }
 
@@ -161,20 +164,28 @@ public final class MainActivity extends Activity implements SensorEventListener 
         for (int type : monitoredSensorTypes()) {
             if (findDefaultSensor(type) == null) unsupported.add(sensorLabel(type));
         }
-        text.append("\n\nUNSUPPORTED SENSORS (").append(unsupported.size()).append("):");
+        text.append("
+
+UNSUPPORTED SENSORS (").append(unsupported.size()).append("):");
         if (unsupported.isEmpty()) {
-            text.append("\n  None — all monitored sensor types are available.");
+            text.append("
+  None — all monitored sensor types are available.");
         } else {
             for (int i = 0; i < unsupported.size(); i++) {
-                text.append("\n  ").append(i + 1).append(". ").append(unsupported.get(i));
+                text.append("
+  ").append(i + 1).append(". ").append(unsupported.get(i));
             }
         }
-        text.append("\n\nSENSOR HEALTH (live while app is visible):");
+        text.append("
+
+SENSOR HEALTH (live while app is visible):");
         long current = now();
         for (int type : monitoredSensorTypes()) {
             Sensor sensor = findDefaultSensor(type);
             if (sensor == null) continue;
-            text.append("\n\n").append(sensorLabel(type)).append(": ");
+            text.append("
+
+").append(sensorLabel(type)).append(": ");
             boolean registered = Boolean.TRUE.equals(registrationStates.get(type));
             Long sampleTime = latestSampleTimesMs.get(type);
             if (!registered) text.append("AVAILABLE · listener not active");
@@ -191,12 +202,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM) text.append(" · accuracy medium");
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH) text.append(" · accuracy high");
             }
-            text.append("\n  Hardware range: ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
+            text.append("
+  Hardware range: ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
             String reading = latestReadings.get(type);
-            text.append("\n  Reading: ").append(reading == null ? "—" : reading);
+            text.append("
+  Reading: ").append(reading == null ? "—" : reading);
         }
-        text.append("\n\nFreshness is a software heartbeat, not a sensor accuracy guarantee.");
-        text.append("\nProximity aperture is often near the earpiece/top bezel, not necessarily the camera.");
+        text.append("
+
+Freshness is a software heartbeat, not a sensor accuracy guarantee.");
+        text.append("
+Proximity aperture is often near the earpiece/top bezel, not necessarily the camera.");
         sensorInfo.setText(text.toString());
     }
 
@@ -292,6 +308,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         // Re-establish gravity baseline after backgrounding; the phone may have moved.
         gravityInitialized = false;
         lastAccelerometerTimestampNs = 0L;
+        nativeResetOrientation();
         super.onPause();
     }
 
@@ -335,7 +352,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 String tilt = nativeEstimateTilt(event.values[0], event.values[1], event.values[2],
                         event.timestamp);
                 display = String.format(Locale.US,
-                        "movement %.2f m/s² (raw total %.2f m/s²)\n%s", linearMagnitude, rawMagnitude, tilt);
+                        "movement %.2f m/s² (raw total %.2f m/s²)
+%s", linearMagnitude, rawMagnitude, tilt);
                 break;
             }
             case Sensor.TYPE_GYROSCOPE:
@@ -344,7 +362,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
                         + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
                 kind = 2;
                 String fusion = nativeUpdateGyroscope(event.values[0], event.values[1], event.values[2], event.timestamp);
-                display = String.format(Locale.US, "%.3f rad/s\n%s", value, fusion); break;
+                display = String.format(Locale.US, "%.3f rad/s
+%s", value, fusion); break;
             case Sensor.TYPE_MAGNETIC_FIELD:
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
