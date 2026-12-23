@@ -11,3 +11,6 @@ The estimator and registry are single-owner components. Hardware callbacks must 
 The Android field-test app currently reads available Android accelerometer, gyroscope, magnetometer, pressure, light, proximity, ambient-temperature and relative-humidity sensors. Actual availability depends on the handset. Android sensor values are not calibrated body measurements.
 
 No physiological/medical measurements, diagnoses or safety-critical decisions are introduced by this module. Observations are data, not commands. Sensor availability does not prove a protective capability.
+
+
+`GravityTiltEstimator` derives pitch and roll from the accelerometer gravity vector only when the acceleration magnitude and dynamic residual remain gravity-like. It publishes confidence and an explicit validity state; dynamic motion, implausible acceleration and stale sample gaps suppress usable tilt. This is an orientation estimate, not a fall or incapacitation detector. Rotation-vector orientation remains a separate fused sensor source.
