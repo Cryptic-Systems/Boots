@@ -344,7 +344,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                         + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
                 kind = 2;
                 String fusion = nativeUpdateGyroscope(event.values[0], event.values[1], event.values[2], event.timestamp);
-                display = String.format(Locale.US, "%.3f rad/s\\n%s", value, fusion); break;
+                display = String.format(Locale.US, "%.3f rad/s\n%s", value, fusion); break;
             case Sensor.TYPE_MAGNETIC_FIELD:
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
