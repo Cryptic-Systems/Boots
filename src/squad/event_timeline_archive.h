@@ -65,7 +65,7 @@ class EventTimelineArchiveCodec {
                       std::uint64_t now_ms,
                       std::uint64_t expected_clock_session_marker,
                       SquadEventTimeline& destination) noexcept {
-    if (archive.version != EventTimelineArchive::kVersion ||
+    if ((archive.version != 1 && archive.version != EventTimelineArchive::kVersion) ||
         archive.clock_session_marker == 0 ||
         archive.clock_session_marker != expected_clock_session_marker ||
         now_ms == 0 || archive.entry_count > SquadEventTimeline::kCapacity)
