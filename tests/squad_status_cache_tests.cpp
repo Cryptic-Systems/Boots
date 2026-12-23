@@ -52,5 +52,24 @@ int main() {
 
   CHECK(cache.expire(2000) == 1);
   CHECK(cache.size() == 0);
+
+  SquadStatusCache bounded;
+  for (std::uint64_t peer = 1; peer <= SquadStatusCache::kCapacity; ++peer) {
+    auto item = a;
+    item.pseudonymous_sender_id = peer;
+    item.observation.sequence_number = 1;
+    item.observation.created_at_ms = 100;
+    item.observation.expires_at_ms = 1000;
+    CHECK(bounded.store_admitted(item, 200) == SquadStatusCache::StoreResult::stored);
+  }
+  auto overflow = a;
+  overflow.pseudonymous_sender_id = SquadStatusCache::kCapacity + 1;
+  CHECK(bounded.store_admitted(overflow, 200) == SquadStatusCache::StoreResult::full);
+  CHECK(bounded.size() == SquadStatusCache::kCapacity);
+  CHECK(bounded.expire(1000) == SquadStatusCache::kCapacity);
+  CHECK(bounded.store_admitted(overflow, 1100) == SquadStatusCache::StoreResult::expired);
+  overflow.observation.created_at_ms = 1100;
+  overflow.observation.expires_at_ms = 2000;
+  CHECK(bounded.store_admitted(overflow, 1200) == SquadStatusCache::StoreResult::stored);
   return 0;
 }
