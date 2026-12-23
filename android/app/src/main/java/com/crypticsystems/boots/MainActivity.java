@@ -75,6 +75,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeExportTimeline(long nowMs, long sessionMarker);
     private static native String nativeRestoreTimeline(String archive, long nowMs, long sessionMarker);
     private static native String nativeAcknowledgeTimeline(long sequence, long nowMs);
+    private static native String nativeResolveTimeline(long sequence, long nowMs);
+    private static native String nativeCancelTimeline(long sequence, long nowMs);
 
     private long now() { return SystemClock.elapsedRealtime(); }
 
@@ -286,22 +288,25 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (timelineContainer == null) return;
         timelineContainer.removeAllViews();
         String snapshot = nativeTimelineSnapshot(now());
-        int active = 0, acknowledged = 0, expired = 0;
+        int active = 0, acknowledged = 0, expired = 0, resolved = 0, cancelled = 0;
         List<String[]> entries = new ArrayList<>();
         if (snapshot != null && !snapshot.isEmpty()) {
             for (String line : snapshot.split("\\n")) {
                 if (line.isEmpty()) continue;
                 String[] fields = line.split("\\|", -1);
-                if (fields.length != 4) continue;
+                if (fields.length != 7) continue;
                 entries.add(fields);
                 if ("ACTIVE".equals(fields[1])) active++;
                 else if ("ACKNOWLEDGED".equals(fields[1])) acknowledged++;
                 else if ("EXPIRED".equals(fields[1])) expired++;
+                else if ("RESOLVED".equals(fields[1])) resolved++;
+                else if ("CANCELLED".equals(fields[1])) cancelled++;
             }
         }
         TextView counts = new TextView(this);
         counts.setText("Active: " + active + "   Acknowledged: " + acknowledged
-                + "   Expired: " + expired);
+                + "   Expired / unresolved: " + expired + "   Resolved: " + resolved
+                + "   Cancelled: " + cancelled);
         counts.setTextSize(14);
         timelineContainer.addView(counts);
         if (entries.isEmpty()) {
@@ -341,6 +346,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if ("ACTIVE".equals(fields[1])) {
                 addButton(card, "Acknowledge locally", () -> {
                     refresh(nativeAcknowledgeTimeline(sequence, now()));
+                    persistTimeline();
+                    renderTimeline();
+                });
+            }
+            boolean isAssistance = "1".equals(fields[5]);
+            boolean isClosed = "RESOLVED".equals(fields[1]) || "CANCELLED".equals(fields[1]);
+            if (isAssistance && !isClosed) {
+                addButton(card, "Mark assistance resolved", () -> {
+                    refresh(nativeResolveTimeline(sequence, now()));
+                    persistTimeline();
+                    renderTimeline();
+                });
+                addButton(card, "Cancel request", () -> {
+                    refresh(nativeCancelTimeline(sequence, now()));
                     persistTimeline();
                     renderTimeline();
                 });
