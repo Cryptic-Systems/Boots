@@ -52,6 +52,7 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
   switch (wearer.motion_context) {
     case boots::guardian::WearerMotionContext::initializing: wearer_context = "INITIALIZING"; break;
     case boots::guardian::WearerMotionContext::movement_observed: wearer_context = "MOVEMENT OBSERVED"; break;
+    case boots::guardian::WearerMotionContext::quiet_observed: wearer_context = "QUIET OBSERVED"; break;
     case boots::guardian::WearerMotionContext::no_motion_observed: wearer_context = "NO MOTION OBSERVED"; break;
     case boots::guardian::WearerMotionContext::sensor_data_unreliable: wearer_context = "SENSOR DATA UNRELIABLE"; break;
   }
