@@ -263,9 +263,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             state.setTextSize(12);
             card.addView(state);
             if ("ACTIVE".equals(fields[1])) {
-                addButton(card, "Acknowledge locally", () ->
-                        refresh(nativeAcknowledgeTimeline(sequence, now()));\n                        renderTimeline();
-            }
+                addButton(card, "Acknowledge locally", () -> {
+                    refresh(nativeAcknowledgeTimeline(sequence, now()));
+                    renderTimeline();
+                });
             timelineContainer.addView(card);
             android.view.View divider = new android.view.View(this);
             divider.setBackgroundColor(0xFFCCCCCC);
@@ -328,7 +329,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
-        addButton(root, "Create assistance request", () -> {\n            refresh(nativeRequestAssistance(now()));\n            renderTimeline();\n        });
+        addButton(root, "Create assistance request", () -> {
+            refresh(nativeRequestAssistance(now()));
+            renderTimeline();
+        });
         addButton(root, "Acknowledge latest event", () ->
                 refresh(nativeAcknowledge(now())));
         addButton(root, "Refresh local status", () -> refresh("Status refreshed."));
