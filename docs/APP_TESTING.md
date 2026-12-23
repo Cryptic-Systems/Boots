@@ -138,3 +138,29 @@ Event timestamps use Android elapsed-realtime milliseconds. A stable Android boo
 Writes use AtomicFile and a 64 KiB read limit. Truncated, oversized, malformed, duplicate, unsupported-version, over-capacity and wrong-session archives are rejected without partially restoring native state. If restoration fails, the invalid archive is discarded; local guardian operation remains available. Storage errors do not block the local guardian, though the latest in-memory changes may not survive a process death if the save itself fails.
 
 This remains a local field-test timeline only. No squad transport, remote event delivery, peer identity verification, operational assistance workflow or protective capability is introduced.
+
+
+## 1.6.0 — assistance acknowledgement and closure lifecycle
+
+The local timeline now keeps acknowledgement separate from request closure:
+
+- **ACTIVE:** the request is awaiting acknowledgement.
+- **ACKNOWLEDGED:** a local guardian has acknowledged it, but it has not expired.
+- **EXPIRED · UNRESOLVED:** the original validity period ended without explicit closure. This remains visible in history; expiry is not resolution.
+- **RESOLVED:** a person explicitly records that assistance was provided. This is a local assertion, not independently verified.
+- **CANCELLED:** a person explicitly withdraws the request (for example, a duplicate or false alarm).
+
+Acknowledgement metadata remains visible after expiry and after later resolution/cancellation. Expired unresolved assistance requests can still be explicitly resolved or cancelled. These actions are local-only in this prototype; they do not notify another device or prove that assistance reached the wearer. Only assistance-request entries expose these closure actions.
+
+### Verify assistance lifecycle
+
+1. Create two assistance requests.
+2. Acknowledge one and leave the other active.
+3. Wait for both validity periods to end. Confirm both become **EXPIRED · UNRESOLVED**; the acknowledged request must retain its acknowledgement timestamp.
+4. On one expired request, select **Mark assistance resolved**. Confirm it becomes **RESOLVED** and retains its prior acknowledgement metadata.
+5. On the other expired request, select **Cancel request**. Confirm it becomes **CANCELLED**.
+6. Force-stop the app through Android Settings and reopen it. Confirm both closure states and timestamps survive.
+7. Create another request and confirm sequence numbers continue without collision.
+8. Optionally resolve a still-active request and confirm acknowledgement is not required before explicit closure.
+
+Archive schema version 2 stores closure timestamps and the local closing guardian identifier. Version 1 archives are migrated on read, preserving existing events and acknowledgement metadata. Storage remains app-private and atomic. This is a local prototype workflow, not a verified assistance-dispatch or emergency-response service.
