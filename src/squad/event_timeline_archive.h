@@ -36,6 +36,25 @@ class EventTimelineArchiveCodec {
       if (!timeline.entry_at(i, now_ms, entry)) continue;
       candidate.entries[candidate.entry_count++] = entry;
     }
+    // Preserve eviction order after restoration. Monotonic creation times are
+    // comparable only inside the same verified clock session.
+    for (std::size_t i = 1; i < candidate.entry_count; ++i) {
+      auto value = candidate.entries[i];
+      std::size_t j = i;
+      while (j > 0) {
+        const auto& prior = candidate.entries[j - 1];
+        const bool value_is_older =
+            value.event.created_at_ms < prior.event.created_at_ms ||
+            (value.event.created_at_ms == prior.event.created_at_ms &&
+             (value.event.pseudonymous_sender_id < prior.event.pseudonymous_sender_id ||
+              (value.event.pseudonymous_sender_id == prior.event.pseudonymous_sender_id &&
+               value.event.sequence_number < prior.event.sequence_number)));
+        if (!value_is_older) break;
+        candidate.entries[j] = prior;
+        --j;
+      }
+      candidate.entries[j] = value;
+    }
     out = candidate;
     return true;
   }
@@ -57,6 +76,7 @@ class EventTimelineArchiveCodec {
       const auto result = candidate.restore_entry(archive.entries[i], now_ms);
       if (result != SquadEventTimeline::Result::stored) return false;
     }
+    candidate.restore_dropped_oldest(archive.dropped_oldest);
     destination = candidate;
     return true;
   }
