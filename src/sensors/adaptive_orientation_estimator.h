@@ -77,7 +77,7 @@ class AdaptiveOrientationEstimator {
         fused_roll_=gyro_roll_=accel_roll_;
         orientation_initialized_=true;
       }
-      return make_estimate(timestamp_ns,magnitude,0.0f);
+      // A single plausible gravity sample gives a visible initial tilt, but\n      // cannot establish whether the device is accelerating. Keep confidence low.\n      accel_confidence_=(magnitude>=7.5f&&magnitude<=12.5f)?0.35f:0.0f;\n      return make_estimate(timestamp_ns,magnitude,0.0f);
     }
     if (timestamp_ns<=accel_timestamp_ns_) return out;
     const auto gap=timestamp_ns-accel_timestamp_ns_;
