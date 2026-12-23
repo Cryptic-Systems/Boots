@@ -32,6 +32,8 @@ int main() {
   assert(latest != nullptr);
   assert(latest->message.observation.sequence_number == 2);
   assert(latest->message.status == WearerStatus::needs_check_in);
+  assert(cache.store_admitted(a, 500) ==
+         SquadStatusCache::StoreResult::stale_sequence);
 
   auto invalid = newer;
   invalid.pseudonymous_sender_id = 0;
