@@ -98,11 +98,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void persistPeerState() {
+        persistPeerState(null);
+    }
+
+    private void persistPeerState(byte[] rollbackState) {
         if (!peerStateReady || peerStateStore == null) return;
         if (!peerStateStore.save(peerStateCodec())) {
+            // Do not leave an unpersisted revocation looking successful in memory.
+            if (rollbackState != null) nativeRestorePeerState(rollbackState);
             peerStateReady = false;
             if (feedback != null) feedback.setText(
-                    "SQUAD STORAGE FAILURE — peer changes are no longer accepted. Local guardian remains operational.");
+                    "SQUAD STORAGE FAILURE — change was not confirmed or retained. Squad admission is disabled; local guardian remains operational.");
         }
         renderPeerState();
     }
@@ -503,18 +509,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 feedback.setText("Squad storage unavailable; local guardian remains active.");
                 return;
             }
+            byte[] previous = nativeExportPeerState();
             String result = nativeProvisionLocalTestPeer(1001L);
             refresh(result);
-            persistPeerState();
+            persistPeerState(previous);
         });
         addButton(root, "Revoke local test peer 1001", () -> {
             if (!peerStateReady) {
                 feedback.setText("Squad storage unavailable; local guardian remains active.");
                 return;
             }
+            byte[] previous = nativeExportPeerState();
             String result = nativeRevokeLocalTestPeer(1001L, now());
             refresh(result);
-            persistPeerState();
+            persistPeerState(previous);
         });
 
         addButton(root, "Simulate motion observation", () ->
