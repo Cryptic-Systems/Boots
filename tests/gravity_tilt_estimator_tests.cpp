@@ -51,6 +51,7 @@ int main() {
   auto platform=platform_only.snapshot(3000000000ULL);
   CHECK(platform.has_estimate());
   CHECK(platform.heading_available && platform.platform_orientation_available);
+  CHECK(!platform.platform_crosscheck_available);
   CHECK(std::fabs(platform.heading_degrees-1.0f)<0.01f);
   CHECK(platform.platform_source==PlatformOrientationSource::rotation_vector);
   CHECK(platform.platform_confidence>0.70f);
@@ -73,7 +74,7 @@ int main() {
   corroborated.update_accelerometer(0,0,9.80665f,4000000000ULL);
   corroborated.update_rotation_vector(45.0f,0.0f,0.0f,4050000000ULL,false,3);
   auto agreement=corroborated.update_accelerometer(0,0,9.80665f,4100000000ULL);
-  CHECK(agreement.platform_orientation_available);
+  CHECK(agreement.platform_orientation_available && agreement.platform_crosscheck_available);
   CHECK(agreement.platform_disagreement_degrees<0.1f);
   CHECK(std::fabs(agreement.confidence-baseline.confidence)<0.001f);
 
