@@ -207,6 +207,77 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sensorInfo.setText(text.toString());
     }
 
+    private void renderTimeline() {
+        if (timelineContainer == null) return;
+        timelineContainer.removeAllViews();
+        String snapshot = nativeTimelineSnapshot(now());
+        int active = 0, acknowledged = 0, expired = 0;
+        List<String[]> entries = new ArrayList<>();
+        if (snapshot != null && !snapshot.isEmpty()) {
+            for (String line : snapshot.split("\\n")) {
+                if (line.isEmpty()) continue;
+                String[] fields = line.split("\\|", -1);
+                if (fields.length != 4) continue;
+                entries.add(fields);
+                if ("ACTIVE".equals(fields[1])) active++;
+                else if ("ACKNOWLEDGED".equals(fields[1])) acknowledged++;
+                else if ("EXPIRED".equals(fields[1])) expired++;
+            }
+        }
+        TextView counts = new TextView(this);
+        counts.setText("Active: " + active + "   Acknowledged: " + acknowledged
+                + "   Expired: " + expired);
+        counts.setTextSize(14);
+        timelineContainer.addView(counts);
+        if (entries.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No local test events yet. Create an assistance request to exercise the timeline.");
+            empty.setTextSize(14);
+            empty.setPadding(0, dp(8), 0, dp(8));
+            timelineContainer.addView(empty);
+            return;
+        }
+        for (String[] fields : entries) {
+            final long sequence;
+            try { sequence = Long.parseLong(fields[0]); }
+            catch (NumberFormatException ignored) { continue; }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(10), dp(8), dp(10), dp(8));
+            TextView summary = new TextView(this);
+            summary.setText(fields[3]);
+            summary.setTextSize(16);
+            summary.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            card.addView(summary);
+            TextView state = new TextView(this);
+            String detail = fields[1];
+            if ("ACKNOWLEDGED".equals(fields[1])) {
+                detail += " · acknowledged locally at monotonic time " + fields[2] + " ms";
+            } else if ("EXPIRED".equals(fields[1])) {
+                detail += " · no longer active";
+            }
+            state.setText(detail + "\nLOCAL TEST EVENT · not received from another guardian");
+            state.setTextSize(12);
+            card.addView(state);
+            if ("ACTIVE".equals(fields[1])) {
+                addButton(card, "Acknowledge locally", () ->
+                        refresh(nativeAcknowledgeTimeline(sequence, now())));
+            }
+            timelineContainer.addView(card);
+            android.view.View divider = new android.view.View(this);
+            divider.setBackgroundColor(0xFFCCCCCC);
+            timelineContainer.addView(divider, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        }
+    }
+
+    private final Runnable timelineTicker = new Runnable() {
+        @Override public void run() {
+            renderTimeline();
+            dashboardHandler.postDelayed(this, 1000L);
+        }
+    };
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -267,6 +338,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override
     protected void onResume() {
         super.onResume();
+        dashboardHandler.removeCallbacks(timelineTicker);
+        dashboardHandler.postDelayed(timelineTicker, 1000L);
         if (sensorManager == null || listening) return;
         boolean registered = false;
         registrationStates.clear();
@@ -294,6 +367,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override
     protected void onPause() {
         dashboardHandler.removeCallbacks(dashboardTicker);
+        dashboardHandler.removeCallbacks(timelineTicker);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         listening = false;
         // Re-establish gravity baseline after backgrounding; the phone may have moved.
