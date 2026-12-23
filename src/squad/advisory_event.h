@@ -92,7 +92,7 @@ inline bool has_valid_structure(const AdvisoryEvent& event) noexcept {
              event.condition == 0 && event.value_unit == EventValueUnit::none &&
              event.value == 0.0f;
     case AdvisoryEventKind::equipment_health:
-      return event.reason_or_channel != 0 && event.condition >=
+      return event.reason_or_channel >= static_cast<std::uint8_t>(EquipmentComponent::battery) &&\n             event.reason_or_channel <= static_cast<std::uint8_t>(EquipmentComponent::enclosure) &&\n             event.source_kind == EventSourceKind::equipment_monitor && event.condition >=
                  static_cast<std::uint8_t>(EquipmentCondition::operational) &&
              event.condition <=
                  static_cast<std::uint8_t>(EquipmentCondition::unavailable) &&
@@ -111,7 +111,7 @@ inline bool has_valid_structure(const AdvisoryEvent& event) noexcept {
           channel == EnvironmentChannel::barometric_pressure ? EventValueUnit::hectopascal :
           EventValueUnit::boolean;
       if (event.value_unit != expected) return false;
-      if (channel == EnvironmentChannel::relative_humidity &&
+      if (channel == EnvironmentChannel::ambient_temperature &&\n          (event.value < -100.0f || event.value > 100.0f)) return false;\n      if (channel == EnvironmentChannel::relative_humidity &&
           (event.value < 0.0f || event.value > 100.0f)) return false;
       if (channel == EnvironmentChannel::ambient_illuminance && event.value < 0.0f)
         return false;
