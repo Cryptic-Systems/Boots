@@ -91,3 +91,10 @@ Tests cover malformed and oversized messages, stale timestamps, replay, duplicat
 - Callers must invoke storage only after the admission gate accepts the message. The cache repeats structural, expiry, and sequence checks as defense in depth.
 
 This is still a transport-independent prototype. It does not provide encryption, authentication, pairing, durable storage, or cross-device exchange.
+
+## 1.2.2 — local squad-context bridge
+- Add a pure, transport-independent bridge that converts the bounded status cache into the guardian's existing advisory summary.
+- Report fresh cached peer count, newly expired entries, newest observation age, and adapter-supplied rejected/conflicting counters.
+- Offline transport remains LOCAL ONLY. Expired or absent peer data never becomes a negative wearer-status observation.
+- The bridge does not infer consensus, diagnose a wearer, change local policy, or perform network I/O.
+- Tests cover offline, connected, rejected-input and expiry summaries.
