@@ -57,6 +57,10 @@ int main() {
   assert(ledger.publish(expiring,1100)==PublishResult::accepted);
   assert(ledger.acknowledge(6,1600)==AcknowledgeResult::expired);
   assert(ledger.find(6,1600,view) && view.status==EventStatus::expired);
+  assert(ledger.close(6,1700,true)==CloseResult::closed);
+  assert(ledger.find(6,1700,view) && view.status==EventStatus::resolved);
+  assert(ledger.close(6,1800,false)==CloseResult::already_closed);
+  assert(ledger.counts(1800).expired==0);
 
   auto late=make_event(7,1000,1700);
   assert(ledger.publish(late,1100)==PublishResult::accepted);
@@ -71,5 +75,13 @@ int main() {
   assert(full.publish(make_event(100,5100,9000),5200)==PublishResult::accepted);
   assert(full.size()==LocalEventLedger::kCapacity);
   assert(full.find(100,5200,view) && view.status==EventStatus::active);
+
+  LocalEventLedger closed_full;
+  for(std::uint64_t id=1;id<=LocalEventLedger::kCapacity;++id) {
+    assert(closed_full.publish(make_event(id),1100)==PublishResult::accepted);
+    assert(closed_full.close(id,1200,true)==CloseResult::closed);
+  }
+  assert(closed_full.publish(make_event(200,1300,9000),1400)==PublishResult::accepted);
+  assert(closed_full.size()==LocalEventLedger::kCapacity);
   return 0;
 }

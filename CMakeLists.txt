@@ -45,9 +45,49 @@ if(BUILD_TESTING)
     target_link_libraries(boots_squad_types_tests PRIVATE boots_core)
     add_test(NAME boots_squad_types_tests COMMAND boots_squad_types_tests)
 
+    add_executable(boots_squad_admission_gate_tests tests/squad_admission_gate_tests.cpp)
+    target_link_libraries(boots_squad_admission_gate_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_admission_gate_tests COMMAND boots_squad_admission_gate_tests)
+
+    add_executable(boots_squad_peer_session_tests tests/squad_peer_session_tests.cpp)
+    target_link_libraries(boots_squad_peer_session_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_peer_session_tests COMMAND boots_squad_peer_session_tests)
+
+    add_executable(boots_squad_peer_state_archive_tests tests/squad_peer_state_archive_tests.cpp)
+    target_link_libraries(boots_squad_peer_state_archive_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_peer_state_archive_tests COMMAND boots_squad_peer_state_archive_tests)
+
+    add_executable(boots_squad_peer_revocation_tests tests/squad_peer_revocation_tests.cpp)
+    target_link_libraries(boots_squad_peer_revocation_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_peer_revocation_tests COMMAND boots_squad_peer_revocation_tests)
+
+    add_executable(boots_squad_status_cache_tests tests/squad_status_cache_tests.cpp)
+    target_link_libraries(boots_squad_status_cache_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_status_cache_tests COMMAND boots_squad_status_cache_tests)
+
+    add_executable(boots_squad_context_bridge_tests tests/squad_context_bridge_tests.cpp)
+    target_link_libraries(boots_squad_context_bridge_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_context_bridge_tests COMMAND boots_squad_context_bridge_tests)
+
+    add_executable(boots_squad_advisory_event_cache_tests tests/squad_advisory_event_cache_tests.cpp)
+    target_link_libraries(boots_squad_advisory_event_cache_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_advisory_event_cache_tests COMMAND boots_squad_advisory_event_cache_tests)
+
+    add_executable(boots_squad_event_timeline_tests tests/squad_event_timeline_tests.cpp)
+    target_link_libraries(boots_squad_event_timeline_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_event_timeline_tests COMMAND boots_squad_event_timeline_tests)
+
+    add_executable(boots_squad_event_timeline_archive_tests tests/squad_event_timeline_archive_tests.cpp)
+    target_link_libraries(boots_squad_event_timeline_archive_tests PRIVATE boots_core)
+    add_test(NAME boots_squad_event_timeline_archive_tests COMMAND boots_squad_event_timeline_archive_tests)
+
     add_executable(boots_sensor_observation_tests tests/sensor_observation_tests.cpp)
     target_link_libraries(boots_sensor_observation_tests PRIVATE boots_core)
     add_test(NAME boots_sensor_observation_tests COMMAND boots_sensor_observation_tests)
+
+    add_executable(boots_gravity_tilt_estimator_tests tests/gravity_tilt_estimator_tests.cpp)
+    target_link_libraries(boots_gravity_tilt_estimator_tests PRIVATE boots_core)
+    add_test(NAME boots_gravity_tilt_estimator_tests COMMAND boots_gravity_tilt_estimator_tests)
 
     add_executable(boots_sensor_capability_registry_tests tests/sensor_capability_registry_tests.cpp)
     target_link_libraries(boots_sensor_capability_registry_tests PRIVATE boots_core)
@@ -65,4 +105,12 @@ if(BUILD_TESTING)
     add_executable(boots_guardian_supervisor_tests tests/guardian_supervisor_tests.cpp)
     target_link_libraries(boots_guardian_supervisor_tests PRIVATE boots_core)
     add_test(NAME boots_guardian_supervisor_tests COMMAND boots_guardian_supervisor_tests)
+
+    add_executable(boots_wearer_state_estimator_tests tests/wearer_state_estimator_tests.cpp)
+    target_link_libraries(boots_wearer_state_estimator_tests PRIVATE boots_core)
+    add_test(NAME boots_wearer_state_estimator_tests COMMAND boots_wearer_state_estimator_tests)
+
+    add_executable(boots_contextual_awareness_tests tests/contextual_awareness_tests.cpp)
+    target_link_libraries(boots_contextual_awareness_tests PRIVATE boots_core)
+    add_test(NAME boots_contextual_awareness_tests COMMAND boots_contextual_awareness_tests)
 endif()

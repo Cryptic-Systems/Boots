@@ -17,7 +17,7 @@ enum class EventKind : std::uint8_t {
 };
 enum class EventSeverity : std::uint8_t { informational = 1, advisory = 2, urgent = 3 };
 enum class EventOrigin : std::uint8_t { local_sensor = 1, wearer_action = 2, system_health = 3 };
-enum class EventStatus : std::uint8_t { active = 1, acknowledged = 2, expired = 3 };
+enum class EventStatus : std::uint8_t { active = 1, acknowledged = 2, expired = 3, resolved = 4, cancelled = 5 };
 
 struct LocalEvent {
   std::uint32_t schema_version{1};
@@ -69,6 +69,7 @@ enum class PublishResult : std::uint8_t {
 enum class AcknowledgeResult : std::uint8_t {
   acknowledged = 0, not_found, already_acknowledged, expired
 };
+enum class CloseResult : std::uint8_t { closed = 0, not_found, already_closed, invalid_time };
 
 struct EventView {
   LocalEvent event{};
@@ -94,22 +95,25 @@ class LocalEventLedger {
         return PublishResult::duplicate_id;
     }
     Slot* destination = nullptr;
-    Slot* oldest_expired = nullptr;
+    Slot* oldest_reclaimable = nullptr;
     for (auto& slot : slots_) {
       if (!slot.used) {
         destination = &slot;
         break;
       }
-      if (slot.view.status == EventStatus::expired &&
-          (oldest_expired == nullptr ||
-           slot.view.event.expires_at_ms < oldest_expired->view.event.expires_at_ms)) {
-        oldest_expired = &slot;
+      const bool reclaimable = slot.view.status == EventStatus::expired ||
+          slot.view.status == EventStatus::resolved ||
+          slot.view.status == EventStatus::cancelled;
+      if (reclaimable &&
+          (oldest_reclaimable == nullptr ||
+           slot.view.event.expires_at_ms < oldest_reclaimable->view.event.expires_at_ms)) {
+        oldest_reclaimable = &slot;
       }
     }
     // Preserve active and acknowledged events. Reclaim an expired record only
     // when the bounded ledger is full; duplicate suppression is therefore
     // guaranteed for every event still retained in the ledger.
-    if (destination == nullptr) destination = oldest_expired;
+    if (destination == nullptr) destination = oldest_reclaimable;
     if (destination == nullptr) return PublishResult::capacity_exceeded;
     destination->used = true;
     destination->view = EventView{event, EventStatus::active};
@@ -132,9 +136,25 @@ class LocalEventLedger {
     return AcknowledgeResult::not_found;
   }
 
+  CloseResult close(std::uint64_t event_id, std::uint64_t now_ms,
+                    bool resolved) noexcept {
+    if (event_id == 0 || now_ms == 0) return CloseResult::invalid_time;
+    for (auto& slot : slots_) {
+      if (!slot.used || slot.view.event.event_id != event_id) continue;
+      if (now_ms < slot.view.event.created_at_ms) return CloseResult::invalid_time;
+      if (slot.view.status == EventStatus::resolved ||
+          slot.view.status == EventStatus::cancelled) return CloseResult::already_closed;
+      slot.view.status = resolved ? EventStatus::resolved : EventStatus::cancelled;
+      return CloseResult::closed;
+    }
+    return CloseResult::not_found;
+  }
+
   void expire(std::uint64_t now_ms) noexcept {
     for (auto& slot : slots_) {
-      if (slot.used && now_ms >= slot.view.event.expires_at_ms)
+      if (slot.used && (slot.view.status == EventStatus::active ||
+                        slot.view.status == EventStatus::acknowledged) &&
+          now_ms >= slot.view.event.expires_at_ms)
         slot.view.status = EventStatus::expired;
     }
   }
@@ -160,6 +180,8 @@ class LocalEventLedger {
     EventCounts out{};
     for (const auto& slot : slots_) {
       if (!slot.used) continue;
+      if (slot.view.status == EventStatus::resolved ||
+          slot.view.status == EventStatus::cancelled) continue;
       if (slot.view.status == EventStatus::expired ||
           now_ms >= slot.view.event.expires_at_ms) {
         ++out.expired;

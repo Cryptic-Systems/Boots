@@ -11,12 +11,20 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.AtomicFile;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +37,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView status;
     private TextView feedback;
     private TextView sensorInfo;
+    private LinearLayout timelineContainer;
+    private LinearLayout peerStateContainer;
+    private PeerStateStore peerStateStore;
+    private boolean peerStateReady;
     private SensorManager sensorManager;
     private final Handler dashboardHandler = new Handler(Looper.getMainLooper());
     private final Runnable dashboardTicker = new Runnable() {
@@ -53,12 +65,129 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
+    private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampNs);
+    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);
+    private static native void nativeResetOrientation();
+    private static native String nativeUpdateRotationVector(float heading, float pitch, float roll,
+            long eventTimestampNs, boolean geomagnetic, int accuracy);
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
     private static native String nativeAcknowledge(long nowMs);
+    private static native String nativeTimelineSnapshot(long nowMs);
+    private static native String nativeExportTimeline(long nowMs, long sessionMarker);
+    private static native String nativeRestoreTimeline(String archive, long nowMs, long sessionMarker);
+    private static native String nativeAcknowledgeTimeline(long sequence, long nowMs);
+    private static native String nativeResolveTimeline(long sequence, long nowMs);
+    private static native String nativeCancelTimeline(long sequence, long nowMs);
+    private static native boolean nativeInitializePeerState();
+    private static native boolean nativeRestorePeerState(byte[] archive);
+    private static native byte[] nativeExportPeerState();
+    private static native String nativeProvisionLocalTestPeer(long peerId);
+    private static native String nativeRevokeLocalTestPeer(long peerId, long nowMs);
+    private static native String nativePeerStateSnapshot();
 
     private long now() { return SystemClock.elapsedRealtime(); }
+
+    private PeerStateStore.NativeCodec peerStateCodec() {
+        return new PeerStateStore.NativeCodec() {
+            @Override public boolean initializeEmpty() { return nativeInitializePeerState(); }
+            @Override public boolean restore(byte[] archive) { return nativeRestorePeerState(archive); }
+            @Override public byte[] export() { return nativeExportPeerState(); }
+        };
+    }
+
+    private void persistPeerState() {
+        persistPeerState(null);
+    }
+
+    private void persistPeerState(byte[] rollbackState) {
+        if (!peerStateReady || peerStateStore == null) return;
+        if (!peerStateStore.save(peerStateCodec())) {
+            // Do not leave an unpersisted revocation looking successful in memory.
+            if (rollbackState != null) nativeRestorePeerState(rollbackState);
+            peerStateReady = false;
+            if (feedback != null) feedback.setText(
+                    "SQUAD STORAGE FAILURE — change was not confirmed or retained. Squad admission is disabled; local guardian remains operational.");
+        }
+        renderPeerState();
+    }
+
+    private void renderPeerState() {
+        if (peerStateContainer == null) return;
+        peerStateContainer.removeAllViews();
+        TextView snapshot = new TextView(this);
+        snapshot.setText(peerStateReady ? nativePeerStateSnapshot()
+                : "SQUAD PEER STORAGE: UNAVAILABLE · squad admission disabled");
+        snapshot.setTextSize(13);
+        peerStateContainer.addView(snapshot);
+    }
+
+    private long bootSessionMarker() {
+        try {
+            int bootCount = Settings.Global.getInt(
+                    getContentResolver(), Settings.Global.BOOT_COUNT);
+            return bootCount < 0 ? 0L : ((long) bootCount) + 1L;
+        } catch (Settings.SettingNotFoundException | SecurityException unavailable) {
+            return 0L;
+        }
+    }
+
+    private AtomicFile timelineArchiveFile() {
+        return new AtomicFile(new File(getFilesDir(), "local-event-timeline-v1.archive"));
+    }
+
+    private void restoreTimeline() {
+        AtomicFile archiveFile = timelineArchiveFile();
+        File base = archiveFile.getBaseFile();
+        File backup = new File(base.getPath() + ".bak");
+        if (!base.exists() && !backup.exists()) return;
+        long marker = bootSessionMarker();
+        if (marker == 0L) {
+            archiveFile.delete();
+            return;
+        }
+        try (FileInputStream input = archiveFile.openRead();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > 65536) {
+                    archiveFile.delete();
+                    return;
+                }
+                output.write(buffer, 0, count);
+            }
+            String serialized = new String(output.toByteArray(), StandardCharsets.UTF_8);
+            String result = nativeRestoreTimeline(serialized, now(), marker);
+            if (result == null || !result.startsWith("Timeline archive restored")) {
+                archiveFile.delete();
+                return;
+            }
+        } catch (IOException failure) {
+            // Keep the local guardian running; a later successful save may replace this archive.
+        }
+    }
+
+    private void persistTimeline() {
+        long marker = bootSessionMarker();
+        if (marker == 0L) return; // Fail closed: never persist timestamps without a reboot-stable session ID.
+        String serialized = nativeExportTimeline(now(), marker);
+        if (serialized == null || serialized.isEmpty()) return;
+        AtomicFile archiveFile = timelineArchiveFile();
+        FileOutputStream output = null;
+        try {
+            output = archiveFile.startWrite();
+            output.write(serialized.getBytes(StandardCharsets.UTF_8));
+            archiveFile.finishWrite(output);
+        } catch (IOException failure) {
+            if (output != null) archiveFile.failWrite(output);
+            if (feedback != null)
+                feedback.setText("Local timeline save failed; current in-memory history remains available.");
+        }
+    }
 
     private void refresh(String message) {
         status.setText(nativeStatus(now()));
@@ -198,11 +327,113 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sensorInfo.setText(text.toString());
     }
 
+    private void renderTimeline() {
+        if (timelineContainer == null) return;
+        timelineContainer.removeAllViews();
+        String snapshot = nativeTimelineSnapshot(now());
+        int active = 0, acknowledged = 0, expired = 0, resolved = 0, cancelled = 0;
+        List<String[]> entries = new ArrayList<>();
+        if (snapshot != null && !snapshot.isEmpty()) {
+            for (String line : snapshot.split("\\n")) {
+                if (line.isEmpty()) continue;
+                String[] fields = line.split("\\|", -1);
+                if (fields.length != 7) continue;
+                entries.add(fields);
+                if ("ACTIVE".equals(fields[1])) active++;
+                else if ("ACKNOWLEDGED".equals(fields[1])) acknowledged++;
+                else if ("EXPIRED".equals(fields[1])) expired++;
+                else if ("RESOLVED".equals(fields[1])) resolved++;
+                else if ("CANCELLED".equals(fields[1])) cancelled++;
+            }
+        }
+        TextView counts = new TextView(this);
+        counts.setText("Active: " + active + "   Acknowledged: " + acknowledged
+                + "   Expired / unresolved: " + expired + "   Resolved: " + resolved
+                + "   Cancelled: " + cancelled);
+        counts.setTextSize(14);
+        timelineContainer.addView(counts);
+        if (entries.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No local test events yet. Create an assistance request to exercise the timeline.");
+            empty.setTextSize(14);
+            empty.setPadding(0, dp(8), 0, dp(8));
+            timelineContainer.addView(empty);
+            return;
+        }
+        for (String[] fields : entries) {
+            final long sequence;
+            try { sequence = Long.parseLong(fields[0]); }
+            catch (NumberFormatException ignored) { continue; }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(10), dp(8), dp(10), dp(8));
+            TextView summary = new TextView(this);
+            summary.setText(fields[6]);
+            summary.setTextSize(16);
+            summary.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            card.addView(summary);
+            TextView state = new TextView(this);
+            String detail = fields[1];
+            if ("EXPIRED".equals(fields[1])) {
+                detail += " · UNRESOLVED";
+            } else if ("RESOLVED".equals(fields[1])) {
+                detail += " · explicitly closed locally";
+            } else if ("CANCELLED".equals(fields[1])) {
+                detail += " · withdrawn locally";
+            }
+            if (!"0".equals(fields[2])) {
+                detail += " · acknowledged locally at monotonic time " + fields[2] + " ms";
+            }
+            if (!"0".equals(fields[3])) {
+                detail += " · closed locally at monotonic time " + fields[3] + " ms";
+            }
+            state.setText(detail + "\nLOCAL TEST EVENT · not received from another guardian");
+            state.setTextSize(12);
+            card.addView(state);
+            if ("ACTIVE".equals(fields[1])) {
+                addButton(card, "Acknowledge locally", () -> {
+                    refresh(nativeAcknowledgeTimeline(sequence, now()));
+                    persistTimeline();
+                    renderTimeline();
+                });
+            }
+            boolean isAssistance = "1".equals(fields[5]);
+            boolean isClosed = "RESOLVED".equals(fields[1]) || "CANCELLED".equals(fields[1]);
+            if (isAssistance && !isClosed) {
+                addButton(card, "Mark assistance resolved", () -> {
+                    refresh(nativeResolveTimeline(sequence, now()));
+                    persistTimeline();
+                    renderTimeline();
+                });
+                addButton(card, "Cancel request", () -> {
+                    refresh(nativeCancelTimeline(sequence, now()));
+                    persistTimeline();
+                    renderTimeline();
+                });
+            }
+            timelineContainer.addView(card);
+            android.view.View divider = new android.view.View(this);
+            divider.setBackgroundColor(0xFFCCCCCC);
+            timelineContainer.addView(divider, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        }
+    }
+
+    private final Runnable timelineTicker = new Runnable() {
+        @Override public void run() {
+            renderTimeline();
+            dashboardHandler.postDelayed(this, 1000L);
+        }
+    };
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         discoverSensors();
+        restoreTimeline();
+        peerStateStore = new PeerStateStore(getFilesDir());
+        peerStateReady = peerStateStore.restoreOrInitialize(peerStateCodec());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
@@ -243,21 +474,96 @@ public final class MainActivity extends Activity implements SensorEventListener 
         feedback.setTextSize(14);
         root.addView(feedback);
 
+        TextView timelineHeading = new TextView(this);
+        timelineHeading.setText("LOCAL EVENT TIMELINE · FIELD TEST");
+        timelineHeading.setTextSize(18);
+        timelineHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        timelineHeading.setPadding(0, dp(20), 0, dp(8));
+        root.addView(timelineHeading);
+
+        TextView timelineNotice = new TextView(this);
+        timelineNotice.setText("Local test events are saved privately across app restarts during this device boot. A device reboot clears this test history. Squad transport and remote event delivery are not implemented.");
+        timelineNotice.setTextSize(12);
+        root.addView(timelineNotice);
+        timelineContainer = new LinearLayout(this);
+        timelineContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(timelineContainer);
+
+        TextView peerHeading = new TextView(this);
+        peerHeading.setText("SQUAD IDENTITY STORAGE · LOCAL TEST ONLY");
+        peerHeading.setTextSize(18);
+        peerHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        peerHeading.setPadding(0, dp(20), 0, dp(8));
+        root.addView(peerHeading);
+
+        TextView peerNotice = new TextView(this);
+        peerNotice.setText("Exercises app-private atomic persistence of pseudonymous peer IDs and revocation state. These controls do not authenticate, connect to, or message another device. Corrupt or unavailable storage disables squad admission without affecting the local guardian.");
+        peerNotice.setTextSize(12);
+        root.addView(peerNotice);
+
+        peerStateContainer = new LinearLayout(this);
+        peerStateContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(peerStateContainer);
+        addButton(root, "Provision local test peer 1001", () -> {
+            if (!peerStateReady) {
+                feedback.setText("Squad storage unavailable; local guardian remains active.");
+                return;
+            }
+            byte[] previous = nativeExportPeerState();
+            if (previous == null) {
+                peerStateReady = false;
+                renderPeerState();
+                feedback.setText("Peer state snapshot unavailable; squad operations disabled.");
+                return;
+            }
+            String result = nativeProvisionLocalTestPeer(1001L);
+            refresh(result);
+            persistPeerState(previous);
+        });
+        addButton(root, "Revoke local test peer 1001", () -> {
+            if (!peerStateReady) {
+                feedback.setText("Squad storage unavailable; local guardian remains active.");
+                return;
+            }
+            byte[] previous = nativeExportPeerState();
+            if (previous == null) {
+                peerStateReady = false;
+                renderPeerState();
+                feedback.setText("Peer state snapshot unavailable; squad operations disabled.");
+                return;
+            }
+            String result = nativeRevokeLocalTestPeer(1001L, now());
+            refresh(result);
+            persistPeerState(previous);
+        });
+
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
-        addButton(root, "Create assistance request", () ->
-                refresh(nativeRequestAssistance(now())));
-        addButton(root, "Acknowledge latest event", () ->
-                refresh(nativeAcknowledge(now())));
+        addButton(root, "Create assistance request", () -> {
+            refresh(nativeRequestAssistance(now()));
+            persistTimeline();
+            renderTimeline();
+        });
+        addButton(root, "Acknowledge latest event", () -> {
+            refresh(nativeAcknowledge(now()));
+            persistTimeline();
+            renderTimeline();
+        });
         addButton(root, "Refresh local status", () -> refresh("Status refreshed."));
         renderSensorInfo();
-        refresh("Optional sensors are discovered automatically; unavailable sensors do not block operation.");
         setContentView(scroll);
+        renderTimeline();
+        renderPeerState();
+        refresh(peerStateReady
+                ? "Optional sensors are discovered automatically; peer lifecycle storage is ready."
+                : "Peer-state storage unavailable; squad admission is disabled. Local guardian remains operational.");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        dashboardHandler.removeCallbacks(timelineTicker);
+        dashboardHandler.postDelayed(timelineTicker, 1000L);
         if (sensorManager == null || listening) return;
         boolean registered = false;
         registrationStates.clear();
@@ -284,12 +590,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override
     protected void onPause() {
+        persistTimeline();
+        persistPeerState();
         dashboardHandler.removeCallbacks(dashboardTicker);
+        dashboardHandler.removeCallbacks(timelineTicker);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         listening = false;
         // Re-establish gravity baseline after backgrounding; the phone may have moved.
         gravityInitialized = false;
         lastAccelerometerTimestampNs = 0L;
+        nativeResetOrientation();
         super.onPause();
     }
 
@@ -330,15 +640,19 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 float linearMagnitude = linearAccelerationMagnitude(event);
                 value = Math.min(1.0f, linearMagnitude / 20.0f);
                 kind = 1;
+                String tilt = nativeEstimateTilt(event.values[0], event.values[1], event.values[2],
+                        event.timestamp);
                 display = String.format(Locale.US,
-                        "movement %.2f m/s² (raw total %.2f m/s²)", linearMagnitude, rawMagnitude);
+                        "movement %.2f m/s² (raw total %.2f m/s²)\n%s", linearMagnitude, rawMagnitude, tilt);
                 break;
             }
             case Sensor.TYPE_GYROSCOPE:
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
                         + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
-                kind = 2; display = String.format(Locale.US, "%.3f rad/s", value); break;
+                kind = 2;
+                String fusion = nativeUpdateGyroscope(event.values[0], event.values[1], event.values[2], event.timestamp);
+                display = String.format(Locale.US, "%.3f rad/s\n%s", value, fusion); break;
             case Sensor.TYPE_MAGNETIC_FIELD:
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
@@ -380,7 +694,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 value = (float) Math.toDegrees(orientationAngles[0]);
                 value = (value + 360.0f) % 360.0f;
                 kind = 11;
-                display = String.format(Locale.US, "heading %.1f° magnetic; pitch %.1f°; roll %.1f°", value, Math.toDegrees(orientationAngles[1]), Math.toDegrees(orientationAngles[2]));
+                Integer reportedAccuracy = sensorAccuracies.get(type);
+                int accuracy = reportedAccuracy == null ? -1 : reportedAccuracy;
+                display = nativeUpdateRotationVector(value,
+                        (float) Math.toDegrees(orientationAngles[1]),
+                        (float) Math.toDegrees(orientationAngles[2]), event.timestamp,
+                        type == Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR, accuracy);
                 break;
             }
             default: return;
