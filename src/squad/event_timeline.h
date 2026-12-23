@@ -16,11 +16,12 @@ class SquadEventTimeline {
  public:
   static constexpr std::size_t kCapacity = 64;
 
-  enum class State : std::uint8_t { active = 0, acknowledged, expired };
+  enum class State : std::uint8_t { active = 0, acknowledged, expired, resolved, cancelled };
 
   enum class Result : std::uint8_t {
     stored = 0, invalid, expired, duplicate, full,
-    not_found, already_acknowledged, invalid_acknowledgement
+    not_found, already_acknowledged, invalid_acknowledgement,
+    already_closed, not_assistance_request
   };
 
   struct Entry {
@@ -29,12 +30,16 @@ class SquadEventTimeline {
     State state{State::active};
     std::uint64_t acknowledged_at_ms{0};
     std::uint64_t acknowledging_guardian_id{0};
+    std::uint64_t closed_at_ms{0};
+    std::uint64_t closing_guardian_id{0};
   };
 
   struct Snapshot {
     std::size_t active{0};
     std::size_t acknowledged{0};
     std::size_t expired{0};
+    std::size_t resolved{0};
+    std::size_t cancelled{0};
     std::size_t retained{0};
     std::size_t assistance_requests{0};
     std::size_t equipment_health_updates{0};
@@ -82,12 +87,49 @@ class SquadEventTimeline {
     refresh_expiry(*entry, now_ms);
     if (entry->state == State::expired) return Result::expired;
     if (entry->state == State::acknowledged) return Result::already_acknowledged;
+    if (entry->state == State::resolved || entry->state == State::cancelled)
+      return Result::already_closed;
     if (now_ms < entry->event.created_at_ms)
       return Result::invalid_acknowledgement;
     entry->state = State::acknowledged;
     entry->acknowledged_at_ms = now_ms;
     entry->acknowledging_guardian_id = local_guardian_id;
     return Result::stored;
+  }
+
+  // Resolution and cancellation are explicit local lifecycle actions. They
+  // are restricted to assistance requests and remain possible after expiry,
+  // so an expired request can be closed without rewriting its history.
+  Result close_assistance(std::uint64_t peer_id, std::uint64_t sequence,
+                          std::uint64_t local_guardian_id,
+                          std::uint64_t now_ms, bool resolved) noexcept {
+    if (peer_id == 0 || sequence == 0 || local_guardian_id == 0 ||
+        now_ms == 0) return Result::invalid_acknowledgement;
+    Entry* entry = find_entry(peer_id, sequence);
+    if (entry == nullptr) return Result::not_found;
+    refresh_expiry(*entry, now_ms);
+    if (entry->event.kind != AdvisoryEventKind::assistance_request)
+      return Result::not_assistance_request;
+    if (entry->state == State::resolved || entry->state == State::cancelled)
+      return Result::already_closed;
+    if (now_ms < entry->event.created_at_ms)
+      return Result::invalid_acknowledgement;
+    entry->state = resolved ? State::resolved : State::cancelled;
+    entry->closed_at_ms = now_ms;
+    entry->closing_guardian_id = local_guardian_id;
+    return Result::stored;
+  }
+
+  Result resolve_assistance(std::uint64_t peer_id, std::uint64_t sequence,
+                            std::uint64_t local_guardian_id,
+                            std::uint64_t now_ms) noexcept {
+    return close_assistance(peer_id, sequence, local_guardian_id, now_ms, true);
+  }
+
+  Result cancel_assistance(std::uint64_t peer_id, std::uint64_t sequence,
+                           std::uint64_t local_guardian_id,
+                           std::uint64_t now_ms) noexcept {
+    return close_assistance(peer_id, sequence, local_guardian_id, now_ms, false);
   }
 
   bool find(std::uint64_t peer_id, std::uint64_t sequence,
@@ -115,6 +157,8 @@ class SquadEventTimeline {
           break;
         case State::acknowledged: ++out.acknowledged; break;
         case State::expired: ++out.expired; break;
+        case State::resolved: ++out.resolved; break;
+        case State::cancelled: ++out.cancelled; break;
       }
     }
     return out;
@@ -140,7 +184,9 @@ class SquadEventTimeline {
       return Result::invalid;
     if (restored.state != State::active &&
         restored.state != State::acknowledged &&
-        restored.state != State::expired) return Result::invalid;
+        restored.state != State::expired &&
+        restored.state != State::resolved &&
+        restored.state != State::cancelled) return Result::invalid;
     const bool has_acknowledgement =
         restored.acknowledged_at_ms != 0 ||
         restored.acknowledging_guardian_id != 0;
@@ -154,6 +200,16 @@ class SquadEventTimeline {
       return Result::invalid_acknowledgement;
     if (restored.state == State::active && has_acknowledgement)
       return Result::invalid_acknowledgement;
+    const bool has_closure = restored.closed_at_ms != 0 || restored.closing_guardian_id != 0;
+    if (has_closure) {
+      if (restored.closed_at_ms < restored.event.created_at_ms ||
+          restored.closed_at_ms > now_ms || restored.closing_guardian_id == 0 ||
+          (restored.state != State::resolved && restored.state != State::cancelled))
+        return Result::invalid;
+    }
+    if ((restored.state == State::resolved || restored.state == State::cancelled) &&
+        (!has_closure || restored.event.kind != AdvisoryEventKind::assistance_request))
+      return Result::invalid;
     for (const auto& entry : entries_) {
       if (entry.occupied &&
           entry.event.pseudonymous_sender_id == restored.event.pseudonymous_sender_id &&
@@ -166,7 +222,8 @@ class SquadEventTimeline {
     }
     if (destination == nullptr) return Result::full;
     *destination = restored;
-    if (destination->event.expires_at_ms <= now_ms)
+    if (destination->event.expires_at_ms <= now_ms &&
+        (destination->state == State::active || destination->state == State::acknowledged))
       destination->state = State::expired;
     return Result::stored;
   }
@@ -221,7 +278,9 @@ class SquadEventTimeline {
 
   static void refresh_expiry(Entry& entry, std::uint64_t now_ms) noexcept {
     if (entry.occupied && entry.state != State::expired &&
-        entry.event.expires_at_ms <= now_ms) entry.state = State::expired;
+        entry.event.expires_at_ms <= now_ms &&
+        (entry.state == State::active || entry.state == State::acknowledged))
+      entry.state = State::expired;
   }
 
   Entry* find_entry(std::uint64_t peer_id, std::uint64_t sequence) noexcept {
