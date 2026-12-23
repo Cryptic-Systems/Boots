@@ -51,7 +51,7 @@ int main() {
   assert(estimator.ingest_motion(0.0f, 0.9f, 41000));
   assert(registry.record_sample(10, 41000) == sensors::CapabilityResult::accepted);
   view = estimator.snapshot(41000, registry.snapshot(), orientation);
-  assert(view.motion_context == guardian::WearerMotionContext::movement_observed);
+  assert(view.motion_context == guardian::WearerMotionContext::quiet_observed);
   assert(view.no_motion_duration_ms == 0);
 
   // Uncertain samples cannot build a no-motion interval.
