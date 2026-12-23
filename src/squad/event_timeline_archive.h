@@ -12,7 +12,7 @@ namespace boots::squad {
 // adapter. Platform code is responsible for atomic storage and for checking
 // the monotonic-clock session marker before restoration.
 struct EventTimelineArchive {
-  static constexpr std::uint32_t kVersion = 1;
+  static constexpr std::uint32_t kVersion = 2;
   std::uint32_t version{kVersion};
   std::uint64_t clock_session_marker{0};
   std::uint32_t entry_count{0};
