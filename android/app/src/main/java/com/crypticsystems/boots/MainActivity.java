@@ -30,6 +30,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private SensorManager sensorManager;
     private final List<Sensor> detectedSensors = new ArrayList<>();
     private final Map<Integer, String> latestReadings = new HashMap<>();
+    private final Map<Integer, Long> latestSampleTimesMs = new HashMap<>();
+    private final Map<Integer, Integer> sensorAccuracies = new HashMap<>();
+    private final Map<Integer, Boolean> registrationStates = new HashMap<>();
     private final float[] gravityEstimate = new float[3];
     private boolean gravityInitialized;
     private long lastAccelerometerTimestampNs;
@@ -105,27 +108,73 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
     }
 
-    private String sensorAvailability() {
-        StringBuilder text = new StringBuilder("Detected physical sensors (optional):");
-        if (detectedSensors.isEmpty()) text.append("\nNo supported sensors detected.");
-        for (Sensor sensor : detectedSensors) {
-            text.append("\n• ").append(sensor.getName())
-                    .append(" — ").append(sensorLabel(sensor.getType()));
+    private int[] monitoredSensorTypes() {
+        return new int[] { Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE,
+                Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_PRESSURE, Sensor.TYPE_LIGHT,
+                Sensor.TYPE_PROXIMITY, Sensor.TYPE_AMBIENT_TEMPERATURE,
+                Sensor.TYPE_RELATIVE_HUMIDITY, Sensor.TYPE_LINEAR_ACCELERATION,
+                Sensor.TYPE_GRAVITY, Sensor.TYPE_ROTATION_VECTOR,
+                Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR };
+    }
+
+    private long freshnessLimitMs(int type) {
+        switch (type) {
+            case Sensor.TYPE_ACCELEROMETER:
+            case Sensor.TYPE_GYROSCOPE:
+            case Sensor.TYPE_LINEAR_ACCELERATION:
+            case Sensor.TYPE_GRAVITY: return 5000L;
+            case Sensor.TYPE_ROTATION_VECTOR:
+            case Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR:
+            case Sensor.TYPE_MAGNETIC_FIELD: return 15000L;
+            default: return 60000L; // on-change environmental sensors can remain silent while stable
         }
-        text.append("\nSampling: Android NORMAL rate while app is visible");
-        return text.toString();
+    }
+
+    private Sensor findDefaultSensor(int type) {
+        return sensorManager == null ? null : sensorManager.getDefaultSensor(type);
+    }
+
+    private String sensorAvailability() {
+        int supported = 0;
+        for (int type : monitoredSensorTypes()) if (findDefaultSensor(type) != null) supported++;
+        return "CAPABILITY SUMMARY\\n" + supported + " of " + monitoredSensorTypes().length
+                + " sensor types available on this phone.";
     }
 
     private void renderSensorInfo() {
         StringBuilder text = new StringBuilder(sensorAvailability());
-        text.append("\n\nLive readings:");
-        if (latestReadings.isEmpty()) text.append("\nWaiting for first sensor events…");
-        for (Sensor sensor : detectedSensors) {
-            String reading = latestReadings.get(sensor.getType());
-            text.append("\n").append(sensorLabel(sensor.getType())).append(": ")
-                    .append(reading == null ? "waiting for event" : reading);
+        text.append("\\n\\nSENSOR HEALTH (live while app is visible):");
+        long current = now();
+        for (int type : monitoredSensorTypes()) {
+            Sensor sensor = findDefaultSensor(type);
+            text.append("\\n\\n").append(sensorLabel(type)).append(": ");
+            if (sensor == null) {
+                text.append("UNSUPPORTED — not exposed by this phone");
+                continue;
+            }
+            boolean registered = Boolean.TRUE.equals(registrationStates.get(type));
+            Long sampleTime = latestSampleTimesMs.get(type);
+            if (!registered) text.append("AVAILABLE · listener not active");
+            else if (sampleTime == null) text.append("WAITING · no sample received yet");
+            else {
+                long age = Math.max(0L, current - sampleTime);
+                text.append(age <= freshnessLimitMs(type) ? "FRESH" : "STALE")
+                        .append(" · last sample ").append(age).append(" ms ago");
+            }
+            Integer accuracy = sensorAccuracies.get(type);
+            if (accuracy != null) {
+                if (accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) text.append(" · accuracy unreliable");
+                else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW) text.append(" · accuracy low");
+                else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM) text.append(" · accuracy medium");
+                else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH) text.append(" · accuracy high");
+            }
+            text.append("\\n  ").append(sensor.getName()).append(" · ").append(sensor.getVendor())
+                    .append(" · range ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
+            String reading = latestReadings.get(type);
+            text.append("\\n  Reading: ").append(reading == null ? "—" : reading);
         }
-        text.append("\n\nProximity test: slowly cover the sensor aperture near the top earpiece/bezel, not only the camera lens.");
+        text.append("\\n\\nFreshness is a software heartbeat, not a sensor accuracy guarantee.");
+        text.append("\\nProximity aperture is often near the earpiece/top bezel, not necessarily the camera.");
         sensorInfo.setText(text.toString());
     }
 
@@ -191,8 +240,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         super.onResume();
         if (sensorManager == null || listening) return;
         boolean registered = false;
-        for (Sensor sensor : detectedSensors) {
-            registered |= sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL);
+        registrationStates.clear();
+        for (int type : monitoredSensorTypes()) {
+            Sensor sensor = findDefaultSensor(type);
+            if (sensor == null) continue;
+            boolean active = sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL);
+            registrationStates.put(type, active);
+            registered |= active;
         }
         listening = registered;
         if (sensorInfo != null) renderSensorInfo();
@@ -303,13 +357,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
         long eventTimestampMs = event.timestamp / 1_000_000L;
         String result = nativeSubmitPhysical(kind, value, eventTimestampMs, now());
         latestReadings.put(type, display);
+        latestSampleTimesMs.put(type, eventTimestampMs);
         renderSensorInfo();
         refresh(result);
     }
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        if (sensorInfo != null && accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) {
+        sensorAccuracies.put(sensor.getType(), accuracy);
+        if (sensorInfo != null) renderSensorInfo();
+        if (accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) {
             feedback.setText(sensorLabel(sensor.getType()) + " reported unreliable accuracy.");
         }
     }
