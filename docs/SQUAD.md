@@ -165,3 +165,15 @@ This is a lifecycle contract, not a secure live connection. The registry is vola
 - Unrelated peer sessions and cached advisory data remain intact.
 - Callers must serialize revocation with session establishment, message admission, cache writes and reads. The coordinator is not thread-safe and does not provide distributed revocation delivery.
 - This is local in-memory lifecycle coordination only. It adds no transport, cryptography, durable revocation list, remote command or change to independent offline guardian behavior.
+
+
+## 2.0.0 — bounded durable peer-state archive contract
+`src/squad/peer_state_archive.h` defines a fixed-size, versioned binary archive for the minimum peer lifecycle state that must survive a process restart:
+- Persist only the pseudonymous peer identifier, revocation flag and last accepted session-epoch high-water mark. No credentials, keys, live authentication, transport state, location or sensor data are serialized.
+- The archive is capped at 288 bytes for the 16-peer registry, uses explicit little-endian fields and an FNV-1a corruption-detection checksum, and rejects unsupported versions, truncation, excess length, invalid flags, duplicate/zero identities and checksum mismatch.
+- Restore is transactional: decode into a temporary registry and replace the destination only after every record validates.
+- Restored peers are always PROVISIONED or REVOKED; no authenticated session is resumed after restart. A peer must complete fresh adapter-verified authentication and authorization, and present an epoch strictly greater than the persisted high-water mark.
+- Revocation survives serialization and restore. Explicit local re-provisioning does not erase the previous epoch.
+- Native tests cover restart recovery, revoked-peer persistence, epoch replay rejection, fresh-epoch acceptance, full capacity, corruption, truncation, unsupported schema, invalid flags, duplicate identities and unchanged destination state after failure.
+
+This milestone supplies the portable persistence format and transactional codec, not a connected Android peer-management feature. No current Android UI or transport provisions live peers, so the codec is not yet wired to an app-private AtomicFile store and no live squad identity is persisted by the Field Test APK. The platform storage adapter must use atomic replacement, bounded reads and backup recovery before production callers rely on it. Storage failure must leave the local guardian operational and must fail closed for squad admission; it must never silently discard a revocation or reset an epoch. No cryptography, pairing, radio transport, remote control or safety-policy change is introduced.
