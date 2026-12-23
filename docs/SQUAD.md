@@ -98,3 +98,22 @@ This is still a transport-independent prototype. It does not provide encryption,
 - Offline transport remains LOCAL ONLY. Expired or absent peer data never becomes a negative wearer-status observation.
 - The bridge does not infer consensus, diagnose a wearer, change local policy, or perform network I/O.
 - Tests cover offline, connected, rejected-input and expiry summaries.
+
+
+## 1.3.0 — typed advisory events and bounded event cache
+`src/squad/advisory_event.h` defines a versioned, fixed-shape event contract for:
+- **Assistance requests:** wearer-initiated check-in or human-assistance requests.
+- **Equipment health:** a source-identified component reported as operational, degraded or unavailable.
+- **Environmental observations:** minimized scalar readings from allowlisted channels (temperature, humidity, illuminance, pressure or water-contact state).
+
+Each event includes a pseudonymous sender, monotonically increasing event sequence, source identifier and source kind, confidence, descriptive severity, creation time and expiry. Validation rejects unknown enum values, malformed provenance, invalid confidence, impossible ranges and mismatched units. The schema carries no free-form text, precise location, raw audio, biometric stream, tactical target or executable instruction.
+
+`src/squad/advisory_event_cache.h` provides a single-owner, fixed-storage cache:
+- Up to 16 peers and four active events per peer (64 total).
+- Only events already admitted by a future transport/security adapter may be stored.
+- Strictly increasing per-peer sequence numbers reject duplicate and out-of-order events; the in-memory high-water mark survives event expiry but not process restart.
+- A fifth event for one peer replaces that peer's oldest retained event; expired entries are reclaimed.
+- Peer revocation clears both retained events and its in-memory sequence state.
+- Snapshots count active/expired events by category and report the newest event age.
+
+This milestone is data-contract and cache work only. It does not implement transport, pairing, encryption, durable replay protection, automatic assistance dispatch, hazard inference, consensus, or remote control. Peer events remain advisory; absence or expiry is uncertainty, never a negative observation. Each local guardian continues independently when no squad connection exists.
