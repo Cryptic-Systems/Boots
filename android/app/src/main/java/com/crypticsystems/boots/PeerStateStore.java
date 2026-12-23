@@ -68,7 +68,10 @@ final class PeerStateStore {
             file.finishWrite(output);
             return true;
         } catch (IOException | RuntimeException failure) {
-            if (output != null) file.failWrite(output);
+            if (output != null) {
+                try { file.failWrite(output); }
+                catch (RuntimeException ignored) { /* Keep the adapter fail-closed. */ }
+            }
             return false;
         }
     }
