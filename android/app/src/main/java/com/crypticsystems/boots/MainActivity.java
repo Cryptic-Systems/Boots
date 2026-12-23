@@ -53,7 +53,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private static native String nativeStatus(long nowMs);
     private static native String nativeSubmitMotion(float value, long nowMs);
-    private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampMs);
+    private static native String nativeEstimateTilt(float ax, float ay, float az, long eventTimestampNs);
+    private static native String nativeUpdateGyroscope(float gx, float gy, float gz, long eventTimestampNs);
     private static native String nativeSubmitPhysical(int sensorKind, float value,
                                                         long eventTimestampMs, long nowMs);
     private static native String nativeRequestAssistance(long nowMs);
@@ -332,7 +333,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 value = Math.min(1.0f, linearMagnitude / 20.0f);
                 kind = 1;
                 String tilt = nativeEstimateTilt(event.values[0], event.values[1], event.values[2],
-                        event.timestamp / 1_000_000L);
+                        event.timestamp);
                 display = String.format(Locale.US,
                         "movement %.2f m/s² (raw total %.2f m/s²)\\n%s", linearMagnitude, rawMagnitude, tilt);
                 break;
@@ -341,7 +342,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
                         + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
-                kind = 2; display = String.format(Locale.US, "%.3f rad/s", value); break;
+                kind = 2;
+                String fusion = nativeUpdateGyroscope(event.values[0], event.values[1], event.values[2], event.timestamp);
+                display = String.format(Locale.US, "%.3f rad/s\\n%s", value, fusion); break;
             case Sensor.TYPE_MAGNETIC_FIELD:
                 if (event.values.length < 3) return;
                 value = (float) Math.sqrt(event.values[0]*event.values[0]
