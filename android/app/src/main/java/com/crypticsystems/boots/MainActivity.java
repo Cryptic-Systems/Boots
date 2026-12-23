@@ -38,6 +38,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView feedback;
     private TextView sensorInfo;
     private LinearLayout timelineContainer;
+    private LinearLayout peerStateContainer;
+    private PeerStateStore peerStateStore;
+    private boolean peerStateReady;
     private SensorManager sensorManager;
     private final Handler dashboardHandler = new Handler(Looper.getMainLooper());
     private final Runnable dashboardTicker = new Runnable() {
@@ -77,8 +80,42 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static native String nativeAcknowledgeTimeline(long sequence, long nowMs);
     private static native String nativeResolveTimeline(long sequence, long nowMs);
     private static native String nativeCancelTimeline(long sequence, long nowMs);
+    private static native boolean nativeInitializePeerState();
+    private static native boolean nativeRestorePeerState(byte[] archive);
+    private static native byte[] nativeExportPeerState();
+    private static native String nativeProvisionLocalTestPeer(long peerId);
+    private static native String nativeRevokeLocalTestPeer(long peerId, long nowMs);
+    private static native String nativePeerStateSnapshot();
 
     private long now() { return SystemClock.elapsedRealtime(); }
+
+    private PeerStateStore.NativeCodec peerStateCodec() {
+        return new PeerStateStore.NativeCodec() {
+            @Override public boolean initializeEmpty() { return nativeInitializePeerState(); }
+            @Override public boolean restore(byte[] archive) { return nativeRestorePeerState(archive); }
+            @Override public byte[] export() { return nativeExportPeerState(); }
+        };
+    }
+
+    private void persistPeerState() {
+        if (!peerStateReady || peerStateStore == null) return;
+        if (!peerStateStore.save(peerStateCodec())) {
+            peerStateReady = false;
+            if (feedback != null) feedback.setText(
+                    "SQUAD STORAGE FAILURE — peer changes are no longer accepted. Local guardian remains operational.");
+        }
+        renderPeerState();
+    }
+
+    private void renderPeerState() {
+        if (peerStateContainer == null) return;
+        peerStateContainer.removeAllViews();
+        TextView snapshot = new TextView(this);
+        snapshot.setText(peerStateReady ? nativePeerStateSnapshot()
+                : "SQUAD PEER STORAGE: UNAVAILABLE · squad admission disabled");
+        snapshot.setTextSize(13);
+        peerStateContainer.addView(snapshot);
+    }
 
     private long bootSessionMarker() {
         try {
@@ -389,6 +426,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         discoverSensors();
         restoreTimeline();
+        peerStateStore = new PeerStateStore(getFilesDir());
+        peerStateReady = peerStateStore.restoreOrInitialize(peerStateCodec());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
@@ -444,6 +483,40 @@ public final class MainActivity extends Activity implements SensorEventListener 
         timelineContainer.setOrientation(LinearLayout.VERTICAL);
         root.addView(timelineContainer);
 
+        TextView peerHeading = new TextView(this);
+        peerHeading.setText("SQUAD IDENTITY STORAGE · LOCAL TEST ONLY");
+        peerHeading.setTextSize(18);
+        peerHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        peerHeading.setPadding(0, dp(20), 0, dp(8));
+        root.addView(peerHeading);
+
+        TextView peerNotice = new TextView(this);
+        peerNotice.setText("Exercises app-private atomic persistence of pseudonymous peer IDs and revocation state. These controls do not authenticate, connect to, or message another device. Corrupt or unavailable storage disables squad admission without affecting the local guardian.");
+        peerNotice.setTextSize(12);
+        root.addView(peerNotice);
+
+        peerStateContainer = new LinearLayout(this);
+        peerStateContainer.setOrientation(LinearLayout.VERTICAL);
+        root.addView(peerStateContainer);
+        addButton(root, "Provision local test peer 1001", () -> {
+            if (!peerStateReady) {
+                feedback.setText("Squad storage unavailable; local guardian remains active.");
+                return;
+            }
+            String result = nativeProvisionLocalTestPeer(1001L);
+            refresh(result);
+            persistPeerState();
+        });
+        addButton(root, "Revoke local test peer 1001", () -> {
+            if (!peerStateReady) {
+                feedback.setText("Squad storage unavailable; local guardian remains active.");
+                return;
+            }
+            String result = nativeRevokeLocalTestPeer(1001L, now());
+            refresh(result);
+            persistPeerState();
+        });
+
         addButton(root, "Simulate motion observation", () ->
                 refresh(nativeSubmitMotion(0.35f, now())));
         addButton(root, "Create assistance request", () -> {
@@ -460,7 +533,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         renderSensorInfo();
         setContentView(scroll);
         renderTimeline();
-        refresh("Optional sensors are discovered automatically; unavailable sensors do not block operation.");
+        renderPeerState();
+        refresh(peerStateReady
+                ? "Optional sensors are discovered automatically; peer lifecycle storage is ready."
+                : "Peer-state storage unavailable; squad admission is disabled. Local guardian remains operational.");
     }
 
     @Override
@@ -495,6 +571,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override
     protected void onPause() {
         persistTimeline();
+        persistPeerState();
         dashboardHandler.removeCallbacks(dashboardTicker);
         dashboardHandler.removeCallbacks(timelineTicker);
         if (sensorManager != null) sensorManager.unregisterListener(this);
