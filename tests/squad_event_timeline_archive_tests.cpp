@@ -105,6 +105,7 @@ int main() {
   corrupt.entries[0].event.confidence = 2.0f;
   CHECK(!EventTimelineArchiveCodec::restore(corrupt, 1200, 9876, untouched));
   corrupt = archive;
+  corrupt.entry_count = 2;
   corrupt.entries[1] = corrupt.entries[0];
   CHECK(!EventTimelineArchiveCodec::restore(corrupt, 1200, 9876, untouched));
   CHECK(untouched.size() == 1);
