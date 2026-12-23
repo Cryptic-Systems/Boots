@@ -9,6 +9,8 @@
 #include "sensors/capability_registry.h"
 #include "squad/event_timeline.h"
 #include "squad/event_timeline_archive.h"
+#include "squad/peer_session.h"
+#include "squad/peer_state_archive.h"
 
 #include <array>
 #include <cstdint>
@@ -25,6 +27,8 @@ boots::guardian::ContextualAwareness g_contextual_awareness;
 boots::sensors::SensorCapabilityRegistry g_capabilities;
 boots::events::LocalEventLedger g_events;
 boots::squad::SquadEventTimeline g_squad_timeline;
+boots::squad::PeerSessionRegistry g_peer_sessions;
+bool g_peer_state_initialized = false;
 std::uint64_t g_timeline_sequence = 0;
 constexpr std::uint64_t kLocalGuardianId = 1;
 struct LocalTimelineLink { bool occupied{false}; std::uint64_t sequence{0}; std::uint64_t local_event_id{0}; };
@@ -533,4 +537,103 @@ Java_com_crypticsystems_boots_MainActivity_nativeRestoreTimeline(
       g_timeline_sequence = entry.event.sequence_number;
   }
   return to_java(env, "Timeline archive restored from private local storage.");
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeInitializePeerState(JNIEnv*, jclass) {
+  g_peer_sessions = boots::squad::PeerSessionRegistry{};
+  g_peer_state_initialized = true;
+  return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeRestorePeerState(
+    JNIEnv* env, jclass, jbyteArray serialized) {
+  if (serialized == nullptr) return JNI_FALSE;
+  const jsize length = env->GetArrayLength(serialized);
+  if (length < 12 || length > static_cast<jsize>(
+          boots::squad::PeerStateArchive::kMaximumBytes))
+    return JNI_FALSE;
+  boots::squad::PeerStateArchive archive{};
+  archive.size = static_cast<std::size_t>(length);
+  env->GetByteArrayRegion(serialized, 0, length,
+      reinterpret_cast<jbyte*>(archive.bytes.data()));
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    return JNI_FALSE;
+  }
+  boots::squad::PeerSessionRegistry candidate;
+  if (!boots::squad::PeerStateArchiveCodec::decode(archive, candidate))
+    return JNI_FALSE;
+  g_peer_sessions = candidate;
+  g_peer_state_initialized = true;
+  return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeExportPeerState(
+    JNIEnv* env, jclass) {
+  if (!g_peer_state_initialized) return nullptr;
+  boots::squad::PeerStateArchive archive{};
+  if (!boots::squad::PeerStateArchiveCodec::encode(g_peer_sessions, archive))
+    return nullptr;
+  jbyteArray output = env->NewByteArray(static_cast<jsize>(archive.size));
+  if (output == nullptr) return nullptr;
+  env->SetByteArrayRegion(output, 0, static_cast<jsize>(archive.size),
+      reinterpret_cast<const jbyte*>(archive.bytes.data()));
+  if (env->ExceptionCheck()) {
+    env->ExceptionClear();
+    return nullptr;
+  }
+  return output;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeProvisionLocalTestPeer(
+    JNIEnv* env, jclass, jlong supplied_peer_id) {
+  if (!g_peer_state_initialized)
+    return to_java(env, "Squad peer storage is unavailable; local guardian remains active.");
+  const auto result = g_peer_sessions.provision_peer(
+      static_cast<std::uint64_t>(supplied_peer_id));
+  using Result = boots::squad::PeerSessionResult;
+  if (result == Result::accepted)
+    return to_java(env, "LOCAL TEST PEER provisioned. No authentication or connection was created.");
+  if (result == Result::already_provisioned)
+    return to_java(env, "LOCAL TEST PEER is already provisioned.");
+  if (result == Result::capacity)
+    return to_java(env, "Peer registry is full.");
+  return to_java(env, "Peer identifier was rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeRevokeLocalTestPeer(
+    JNIEnv* env, jclass, jlong supplied_peer_id, jlong supplied_now) {
+  if (!g_peer_state_initialized)
+    return to_java(env, "Squad peer storage is unavailable; local guardian remains active.");
+  const auto result = g_peer_sessions.revoke(
+      static_cast<std::uint64_t>(supplied_peer_id),
+      static_cast<std::uint64_t>(supplied_now));
+  if (result == boots::squad::PeerSessionResult::accepted)
+    return to_java(env, "LOCAL TEST PEER revoked in the local registry.");
+  if (result == boots::squad::PeerSessionResult::unknown_peer)
+    return to_java(env, "Peer is not present in the local registry.");
+  return to_java(env, "Peer revocation was rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativePeerStateSnapshot(
+    JNIEnv* env, jclass) {
+  if (!g_peer_state_initialized)
+    return to_java(env, "SQUAD PEER STORAGE: UNAVAILABLE · squad admission disabled");
+  std::string output = "SQUAD PEER STORAGE: READY · local records only";
+  for (std::size_t i = 0; i < boots::squad::PeerSessionRegistry::kPeerCapacity; ++i) {
+    boots::squad::PersistentPeerRecord record{};
+    if (!g_peer_sessions.persistent_record_at(i, record)) continue;
+    output += "\\nLOCAL TEST PEER " + std::to_string(record.peer_id) +
+        " · " + (record.revoked ? "REVOKED" : "PROVISIONED") +
+        " · last epoch " + std::to_string(record.last_epoch);
+  }
+  if (g_peer_sessions.stored_peer_count() == 0) output += "\\nNo local peer records.";
+  return to_java(env, output);
 }
