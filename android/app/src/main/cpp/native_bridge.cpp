@@ -5,6 +5,7 @@
 #include "sensors/observation.h"
 #include "sensors/adaptive_orientation_estimator.h"
 #include "guardian/wearer_state_estimator.h"
+#include "guardian/contextual_awareness.h"
 #include "sensors/capability_registry.h"
 
 #include <cstdint>
@@ -15,6 +16,7 @@ namespace {
 boots::sensors::LocalStateEstimator g_sensors;
 boots::sensors::AdaptiveOrientationEstimator g_orientation_estimator;
 boots::guardian::WearerStateEstimator g_wearer_state;
+boots::guardian::ContextualAwareness g_contextual_awareness;
 boots::sensors::SensorCapabilityRegistry g_capabilities;
 bool g_accelerometer_capability_registered = false;
 boots::events::LocalEventLedger g_events;
@@ -47,7 +49,10 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
   const auto sensor_snapshot = g_sensors.snapshot(now, 5000);
   const auto status = boots::guardian::evaluate(sensor_snapshot, g_events, now);
   const auto orientation = g_orientation_estimator.snapshot(now * 1000000ULL);
-  const auto wearer = g_wearer_state.snapshot(now, g_capabilities.snapshot(), orientation);
+  const auto capability_snapshot = g_capabilities.snapshot();
+  const auto wearer = g_wearer_state.snapshot(now, capability_snapshot, orientation);
+  const boots::guardian::SquadAdvisoryInput squad_input{}; // Offline by default; transport is optional.
+  const auto context = g_contextual_awareness.snapshot(sensor_snapshot, capability_snapshot, squad_input, now);
   const char* wearer_context = "INITIALIZING";
   switch (wearer.motion_context) {
     case boots::guardian::WearerMotionContext::initializing: wearer_context = "INITIALIZING"; break;
@@ -68,6 +73,16 @@ Java_com_crypticsystems_boots_MainActivity_nativeStatus(JNIEnv* env, jclass, jlo
       "\nOrientation confidence: " + std::to_string(wearer.orientation_confidence) +
       "\nHuman verification suggested: " + (wearer.human_verification_suggested ? "YES" : "NO") +
       "\nStillness is not incapacitation." +
+      "\nENVIRONMENT: " + std::to_string(context.environmental_channels_fresh) + "/" +
+          std::to_string(context.environmental_channels_present) + " fresh channels" +
+      " (" + std::to_string(context.environmental_channels_stale) + " stale)" +
+      "\nWater contact observed: " + (context.water_contact_observed ? "YES" : "NO") +
+      "\nEQUIPMENT: " + std::to_string(context.sensors_available) + " available, " +
+          std::to_string(context.sensors_disconnected) + " disconnected, " +
+          std::to_string(context.sensors_faulted) + " faulted" +
+      "\nStale available sensor samples: " + std::to_string(context.sensors_with_stale_samples) +
+      "\nSQUAD CONTEXT: LOCAL ONLY (no connection required)" +
+      "\nContext uncertainty present: " + (context.uncertainty_present ? "YES" : "NO") +
       "\nNetwork required: NO";
   return to_java(env, text);
 }
