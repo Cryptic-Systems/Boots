@@ -486,11 +486,14 @@ Java_com_crypticsystems_boots_MainActivity_nativeRestoreTimeline(
           event.created_at_ms >> event.expires_at_ms >> event.source_id >>
           source >> kind >> severity >> event.confidence >> reason >>
           condition >> unit >> event.value >> state >>
-          entry.acknowledged_at_ms >> entry.acknowledging_guardian_id >>
-          entry.closed_at_ms >> entry.closing_guardian_id) ||
-        occupied != 1 || source > 255 || kind > 255 || severity > 255 ||
-        reason > 255 || condition > 255 || unit > 255 || state > 255)
+          entry.acknowledged_at_ms >> entry.acknowledging_guardian_id))
       return to_java(env, "Timeline archive record is malformed.");
+    if (archive.version >= 2 &&
+        !(input >> entry.closed_at_ms >> entry.closing_guardian_id))
+      return to_java(env, "Timeline archive closure metadata is malformed.");
+    if (occupied != 1 || source > 255 || kind > 255 || severity > 255 ||
+        reason > 255 || condition > 255 || unit > 255 || state > 255)
+      return to_java(env, "Timeline archive record contains invalid enum values.");
     entry.occupied = true;
     event.source_kind = static_cast<boots::squad::EventSourceKind>(source);
     event.kind = static_cast<boots::squad::AdvisoryEventKind>(kind);
