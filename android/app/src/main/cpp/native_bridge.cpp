@@ -8,11 +8,14 @@
 #include "guardian/contextual_awareness.h"
 #include "sensors/capability_registry.h"
 #include "squad/event_timeline.h"
+#include "squad/event_timeline_archive.h"
 
 #include <array>
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <sstream>
+#include <iomanip>
 
 namespace {
 boots::sensors::LocalStateEstimator g_sensors;
@@ -389,4 +392,94 @@ Java_com_crypticsystems_boots_MainActivity_nativeAcknowledgeTimeline(
   if (result == Result::already_acknowledged)
     return to_java(env, "This event was already acknowledged locally.");
   return to_java(env, "Timeline acknowledgement was rejected.");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeExportTimeline(
+    JNIEnv* env, jclass, jlong supplied_now, jlong supplied_session_marker) {
+  const auto now = static_cast<std::uint64_t>(supplied_now);
+  const auto marker = static_cast<std::uint64_t>(supplied_session_marker);
+  boots::squad::EventTimelineArchive archive{};
+  if (!boots::squad::EventTimelineArchiveCodec::capture(
+          g_squad_timeline, now, marker, archive))
+    return to_java(env, "");
+  std::ostringstream output;
+  output << archive.version << ' ' << archive.clock_session_marker << ' '
+         << archive.entry_count << ' ' << archive.dropped_oldest << '\\n';
+  output << std::setprecision(9);
+  for (std::size_t i = 0; i < archive.entry_count; ++i) {
+    const auto& entry = archive.entries[i];
+    const auto& event = entry.event;
+    output << 1 << ' ' << event.schema_version << ' '
+           << event.pseudonymous_sender_id << ' ' << event.sequence_number << ' '
+           << event.created_at_ms << ' ' << event.expires_at_ms << ' '
+           << event.source_id << ' ' << static_cast<unsigned>(event.source_kind) << ' '
+           << static_cast<unsigned>(event.kind) << ' '
+           << static_cast<unsigned>(event.severity) << ' ' << event.confidence << ' '
+           << static_cast<unsigned>(event.reason_or_channel) << ' '
+           << static_cast<unsigned>(event.condition) << ' '
+           << static_cast<unsigned>(event.value_unit) << ' ' << event.value << ' '
+           << static_cast<unsigned>(entry.state) << ' '
+           << entry.acknowledged_at_ms << ' '
+           << entry.acknowledging_guardian_id << '\\n';
+  }
+  return to_java(env, output.str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_crypticsystems_boots_MainActivity_nativeRestoreTimeline(
+    JNIEnv* env, jclass, jstring serialized, jlong supplied_now,
+    jlong supplied_session_marker) {
+  if (serialized == nullptr) return to_java(env, "Timeline archive is empty.");
+  const char* raw = env->GetStringUTFChars(serialized, nullptr);
+  if (raw == nullptr) return to_java(env, "Timeline archive could not be read.");
+  std::istringstream input(raw);
+  env->ReleaseStringUTFChars(serialized, raw);
+
+  boots::squad::EventTimelineArchive archive{};
+  if (!(input >> archive.version >> archive.clock_session_marker >>
+        archive.entry_count >> archive.dropped_oldest) ||
+      archive.entry_count > boots::squad::SquadEventTimeline::kCapacity)
+    return to_java(env, "Timeline archive header is invalid.");
+  for (std::size_t i = 0; i < archive.entry_count; ++i) {
+    unsigned occupied = 0, source = 0, kind = 0, severity = 0;
+    unsigned reason = 0, condition = 0, unit = 0, state = 0;
+    auto& entry = archive.entries[i];
+    auto& event = entry.event;
+    if (!(input >> occupied >> event.schema_version >>
+          event.pseudonymous_sender_id >> event.sequence_number >>
+          event.created_at_ms >> event.expires_at_ms >> event.source_id >>
+          source >> kind >> severity >> event.confidence >> reason >>
+          condition >> unit >> event.value >> state >>
+          entry.acknowledged_at_ms >> entry.acknowledging_guardian_id) ||
+        occupied != 1 || source > 255 || kind > 255 || severity > 255 ||
+        reason > 255 || condition > 255 || unit > 255 || state > 255)
+      return to_java(env, "Timeline archive record is malformed.");
+    entry.occupied = true;
+    event.source_kind = static_cast<boots::squad::EventSourceKind>(source);
+    event.kind = static_cast<boots::squad::AdvisoryEventKind>(kind);
+    event.severity = static_cast<std::uint8_t>(severity);
+    event.reason_or_channel = static_cast<std::uint8_t>(reason);
+    event.condition = static_cast<std::uint8_t>(condition);
+    event.value_unit = static_cast<boots::squad::EventValueUnit>(unit);
+    entry.state = static_cast<boots::squad::SquadEventTimeline::State>(state);
+  }
+  std::string trailing;
+  if (input >> trailing)
+    return to_java(env, "Timeline archive contains unexpected trailing data.");
+  boots::squad::SquadEventTimeline restored;
+  if (!boots::squad::EventTimelineArchiveCodec::restore(
+          archive, static_cast<std::uint64_t>(supplied_now),
+          static_cast<std::uint64_t>(supplied_session_marker), restored))
+    return to_java(env, "Timeline archive failed validation; it was not restored.");
+  g_squad_timeline = restored;
+  g_timeline_sequence = 0;
+  for (std::size_t i = 0; i < boots::squad::SquadEventTimeline::kCapacity; ++i) {
+    boots::squad::SquadEventTimeline::Entry entry{};
+    if (g_squad_timeline.entry_at(i, static_cast<std::uint64_t>(supplied_now), entry) &&
+        entry.event.pseudonymous_sender_id == kLocalGuardianId &&
+        entry.event.sequence_number > g_timeline_sequence)
+      g_timeline_sequence = entry.event.sequence_number;
+  }
+  return to_java(env, "Timeline archive restored from private local storage.");
 }
