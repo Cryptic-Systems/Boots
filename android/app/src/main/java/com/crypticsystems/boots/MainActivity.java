@@ -137,21 +137,30 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private String sensorAvailability() {
         int supported = 0;
         for (int type : monitoredSensorTypes()) if (findDefaultSensor(type) != null) supported++;
-        return "CAPABILITY SUMMARY\\n" + supported + " of " + monitoredSensorTypes().length
+        return "CAPABILITY SUMMARY\n" + supported + " of " + monitoredSensorTypes().length
                 + " sensor types available on this phone.";
     }
 
     private void renderSensorInfo() {
         StringBuilder text = new StringBuilder(sensorAvailability());
-        text.append("\\n\\nSENSOR HEALTH (live while app is visible):");
+        List<String> unsupported = new ArrayList<>();
+        for (int type : monitoredSensorTypes()) {
+            if (findDefaultSensor(type) == null) unsupported.add(sensorLabel(type));
+        }
+        text.append("\n\nUNSUPPORTED SENSORS (").append(unsupported.size()).append("):");
+        if (unsupported.isEmpty()) {
+            text.append("\n  None — all monitored sensor types are available.");
+        } else {
+            for (int i = 0; i < unsupported.size(); i++) {
+                text.append("\n  ").append(i + 1).append(". ").append(unsupported.get(i));
+            }
+        }
+        text.append("\n\nSENSOR HEALTH (live while app is visible):");
         long current = now();
         for (int type : monitoredSensorTypes()) {
             Sensor sensor = findDefaultSensor(type);
-            text.append("\\n\\n").append(sensorLabel(type)).append(": ");
-            if (sensor == null) {
-                text.append("UNSUPPORTED — not exposed by this phone");
-                continue;
-            }
+            if (sensor == null) continue;
+            text.append("\n\n").append(sensorLabel(type)).append(": ");
             boolean registered = Boolean.TRUE.equals(registrationStates.get(type));
             Long sampleTime = latestSampleTimesMs.get(type);
             if (!registered) text.append("AVAILABLE · listener not active");
@@ -168,13 +177,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM) text.append(" · accuracy medium");
                 else if (accuracy == SensorManager.SENSOR_STATUS_ACCURACY_HIGH) text.append(" · accuracy high");
             }
-            text.append("\\n  ").append(sensor.getName()).append(" · ").append(sensor.getVendor())
+            text.append("\n  ").append(sensor.getName()).append(" · ").append(sensor.getVendor())
                     .append(" · range ").append(String.format(Locale.US, "%.2f", sensor.getMaximumRange()));
             String reading = latestReadings.get(type);
-            text.append("\\n  Reading: ").append(reading == null ? "—" : reading);
+            text.append("\n  Reading: ").append(reading == null ? "—" : reading);
         }
-        text.append("\\n\\nFreshness is a software heartbeat, not a sensor accuracy guarantee.");
-        text.append("\\nProximity aperture is often near the earpiece/top bezel, not necessarily the camera.");
+        text.append("\n\nFreshness is a software heartbeat, not a sensor accuracy guarantee.");
+        text.append("\nProximity aperture is often near the earpiece/top bezel, not necessarily the camera.");
         sensorInfo.setText(text.toString());
     }
 
